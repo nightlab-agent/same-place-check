@@ -97,6 +97,47 @@ this test, close to the outline score above but not the same code.
   touch at 0.24 to 0.27.
 - So a flat plan and a finished-looking film need different questions and different limits.
 
+## The finished command, run on the private cases
+
+2026-12-23, session s2055. `check` as built, through its command line, on lossless films made from the same stills.
+
+| Case | Boxes | No warning | Warning | Look yourself |
+|---|---|---|---|---|
+| finished, known to differ | 12 | 0 | 8 | 4 |
+| finished, known to agree | 6 | 3 | 0 | 3 |
+| finished, blur 2, 5 and 8 | 9 | 1 | 0 | 8 |
+| flat, right drawings | 24 | 18 | 0 | 6 |
+| flat, drawings of another place | 24 | 0 | 16 | 8 |
+
+The limits were chosen on these cases, so this shows that the code does what was meant, not that the limits hold.
+
+**Six new plan and drawing pairs, never used for the limits** (same film and same artist as the flat case, six equal boxes a pair):
+
+| Case | Boxes | No warning | Warning | Look yourself | Score |
+|---|---|---|---|---|---|
+| right | 36 | 32 | 0 | 4 | 0.39 to 0.99 |
+| another place | 36 | 0 | 29 | 7 | -0.11 to 0.28 |
+
+**The right drawing, slightly wrong** (the same 36 boxes, the drawing changed as a whole):
+
+| Change | No warning | Warning | Look yourself |
+|---|---|---|---|
+| pushed 1 percent of the width | 31 | 0 | 5 |
+| pushed 2 percent | 25 | 2 | 9 |
+| pushed 3 percent | 13 | 7 | 16 |
+| pushed 5 percent | 3 | 20 | 13 |
+| zoomed to 105 percent | 30 | 1 | 5 |
+| zoomed to 110 percent | 23 | 6 | 7 |
+| tilted 3 degrees | 30 | 1 | 5 |
+| mirrored | 0 | 22 | 14 |
+
+- **A small zoom or tilt of the whole picture gets through**, because every box may slide by itself.
+- The slides show it. One zoom and one tilt fitted to the slides of a pair's boxes that gave no warning (pairs with three or more):
+  right pairs (10) tilt up to 0.2 degrees, zoom up to 1.1 percent either way; tilted 3 degrees (6) reads 1.1 to 1.6;
+  zoomed to 105 (6) reads 1.7 to 2.9. At 110 percent the fit is no use (-0.8 to 4.2), there the boxes themselves begin to warn.
+- The fit reads low, so it can say "the whole picture seems turned or enlarged", never by how much.
+- Not tried: one thing missing from an otherwise right drawing in flat mode.
+
 ## What this does not show
 
 - That the limit 0.75 holds for other pictures, other styles or live action.
