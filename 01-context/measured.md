@@ -19,6 +19,49 @@ One picture against a changed copy of itself:
 - A plain area against a plain area scores 0, which looks like a warning. With faint noise the detail ratio exploded to
   35718. Too plain to judge has to be its own answer (exit 2), measured before the score.
 
+## Every box, before and after the allowed shift
+
+The outline score is a correlation of local edge strength, upright and lying edges apart, over the box. The shift is
+searched in steps of 5 pixels up to 10 either way, at 1280 x 720, and the best score counts. "Detail" is the mean edge
+strength. "Soft only" is a picture against a blurred copy of itself (blur radius in pixels).
+
+| Case | Box (x0 y0 x1 y1) | Expected | Before shift | Best | Shift dx,dy | Detail film | Detail picture |
+|---|---|---|---|---|---|---|---|
+| 1 yard | 0.05 0.55 0.2 0.8 | differs | 0.18 | 0.26 | -5,10 | 0.225 | 0.182 |
+| 2 floor | 0 0.84 0.35 0.99 | differs | -0.06 | 0.02 | 10,5 | 0.367 | 0.419 |
+| 3 racks | 0.72 0.05 0.87 0.75 | differs | 0.23 | 0.29 | -10,0 | 0.314 | 0.331 |
+| 4 yard | 0.23 0.42 0.4 0.72 | differs | 0.23 | 0.32 | -5,10 | 0.257 | 0.209 |
+| 5 floor | 0 0.77 0.98 0.98 | differs | 0.04 | 0.13 | 10,10 | 0.278 | 0.406 |
+| 6 racks | 0.55 0.1 0.98 0.7 | differs | 0.64 | 0.65 | -5,0 | 0.328 | 0.455 |
+| 7 yard | 0.36 0.15 0.6 0.45 | differs | 0.46 | 0.58 | 5,10 | 0.201 | 0.263 |
+| 8 floor | 0 0.8 0.5 0.98 | differs | 0.11 | 0.19 | -10,-10 | 0.235 | 0.669 |
+| 9 wall | 0.02 0.1 0.28 0.7 | differs | 0.07 | 0.33 | 10,5 | 0.129 | 0.221 |
+| 10 yard | 0.36 0.12 0.55 0.42 | differs | 0.31 | 0.34 | 0,10 | 0.150 | 0.285 |
+| 11 floor | 0.4 0.85 0.98 0.98 | differs | 0.09 | 0.11 | 0,10 | 0.282 | 0.574 |
+| 12 wall | 0.02 0.1 0.3 0.7 | differs | -0.08 | -0.04 | -10,-10 | 0.090 | 0.225 |
+| 13 yard | 0.36 0.15 0.6 0.45 | agrees | 0.89 | 0.90 | 0,-5 | 0.240 | 0.263 |
+| 14 floor | 0 0.8 0.5 0.98 | agrees | 0.82 | 0.88 | 0,5 | 0.750 | 0.669 |
+| 15 wall | 0.02 0.1 0.28 0.7 | agrees | 0.91 | 0.93 | 0,5 | 0.323 | 0.221 |
+| 16 yard | 0.36 0.12 0.55 0.42 | agrees | 0.94 | 0.94 | 0,0 | 0.367 | 0.285 |
+| 17 floor | 0.4 0.85 0.98 0.98 | agrees | 0.97 | 0.97 | 0,0 | 0.715 | 0.574 |
+| 18 wall | 0.02 0.1 0.3 0.7 | agrees | 0.99 | 0.99 | 0,0 | 0.348 | 0.225 |
+| blur 2 yard | 0.36 0.15 0.6 0.45 | soft only | 0.87 | 0.87 | 0,0 | 0.127 | 0.263 |
+| blur 2 floor | 0 0.8 0.5 0.98 | soft only | 0.88 | 0.88 | 0,0 | 0.408 | 0.669 |
+| blur 2 wall | 0.02 0.1 0.28 0.7 | soft only | 0.93 | 0.93 | 0,0 | 0.136 | 0.221 |
+| blur 5 yard | 0.36 0.15 0.6 0.45 | soft only | 0.72 | 0.72 | 0,0 | 0.056 | 0.263 |
+| blur 5 floor | 0 0.8 0.5 0.98 | soft only | 0.46 | 0.46 | 0,5 | 0.234 | 0.669 |
+| blur 5 wall | 0.02 0.1 0.28 0.7 | soft only | 0.48 | 0.58 | -5,-5 | 0.061 | 0.221 |
+| plain and plain | .1 .1 .4 .4 | cannot judge | 0.00 | 0.00 | -10,-10 | 0.0000 | 0.0000 |
+| noise and plain | .1 .1 .4 .4 | cannot judge | 0.00 | 0.00 | -10,-10 | 0.0357 | 0.0000 |
+| noise and other noise | .1 .1 .4 .4 | cannot judge | -0.02 | 0.01 | -10,0 | 0.0357 | 0.0359 |
+
+What it says:
+
+- The shift lifted disagreeing boxes by 0.01 to 0.26 and none came near 0.75. Repeated uprights (6) are the highest, 0.65.
+- **A strong blur alone fails the outline limit**: radius 5 gives 0.46 to 0.72. Outlines cannot tell soft from different there.
+- Detail does not decide by itself: agreeing boxes have 0.91 to 1.55 times the picture's detail, disagreeing ones 0.35 to 1.24.
+- A plain area with noise has a detail of 0.036. The least real box has 0.090, a strongly blurred one 0.056.
+
 ## What this does not show
 
 - That the limit 0.75 holds for other pictures, other styles or live action.
