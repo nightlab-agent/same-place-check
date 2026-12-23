@@ -62,6 +62,41 @@ What it says:
 - Detail does not decide by itself: agreeing boxes have 0.91 to 1.55 times the picture's detail, disagreeing ones 0.35 to 1.24.
 - A plain area with noise has a detail of 0.036. The least real box has 0.090, a strongly blurred one 0.056.
 
+## A second measure: which outlines of one side does the other have too?
+
+Measured 2026-12-23, session s2054, at 640 x 360. An outline counts as found when the other side has one within 3 points
+that runs the same way (eight directions, a neighbour counts). Minus luck: the same count with the other side pushed
+aside by 34 points, eight ways. 0 is luck, 1 is all there. Fewer than 60 outline points: no answer. Strongest 9 percent
+of the asking side, strongest 24 percent of the answering side, a shift of up to 6 points.
+
+The 18 boxes above, asked both ways:
+
+| Boxes | Film's outlines in the picture | Picture's outlines in the film |
+|---|---|---|
+| differs, 12 | 0.04 to 0.94, two without an answer | -0.11 to 1.00, one without an answer |
+| agrees, 6 | 0.83 to 1.00, one without an answer | 0.89 to 1.00, one without an answer |
+| blur 2, 5 and 8 of one picture, yard and floor | 1.00 in all six | 0.57 to 1.00 |
+| the same blurs, wall | no answer | 0.91, 0.14, 0.14 |
+
+- **Soft and different can be told apart, one way round**: what a soft film still shows is in the picture (1.00), what it
+  has lost shows only the other way round.
+- **Alone it gives a false all-clear**: racks 6 is known to differ and scores 0.94 and 0.84. The outline score above
+  caught it (0.65 against 0.75).
+- 0.77 (racks 3, differs) and 0.83 (wall 15, agrees) are close. No limit between them is safe on this evidence.
+
+A second case, also private: four flat grey-box plan pictures, each with the detailed drawing made over it, and each with
+the drawing of another place. Six equal boxes a pair, nobody left out. "Edge score" here is a short stand-in written for
+this test, close to the outline score above but not the same code.
+
+| Pairs | Film's outlines in the picture | Edge score |
+|---|---|---|
+| right, 24 boxes | 0.24 to 0.97, one without an answer | 0.01 to 0.57 |
+| wrong, 24 boxes | -0.15 to 0.27, one without an answer | -0.14 to 0.16 |
+
+- **With a flat plan the edge score would warn on every right box.** The second measure separates most of them; the ranges
+  touch at 0.24 to 0.27.
+- So a flat plan and a finished-looking film need different questions and different limits.
+
 ## What this does not show
 
 - That the limit 0.75 holds for other pictures, other styles or live action.
