@@ -1,0 +1,139 @@
+"""Build a review in private and publish the editable file last."""
+
+import hashlib
+import json
+import os
+from contextlib import suppress
+from dataclasses import asdict
+from pathlib import Path
+from tempfile import TemporaryDirectory
+
+from . import Refusal
+from .film import extract
+from .grid import draw_sheet
+
+
+def _source(path: Path, folder: Path) -> dict[str, str]:
+    try:
+        if not path.is_file():
+            raise Refusal(f"Cannot read file {path}.")
+        # Resolve directories before computing '..' through a possible link.
+        source = path.parent.resolve() / path.name
+        root = folder.resolve()
+        relative = Path(os.path.relpath(source, root))
+        # A relative path can still spell out a login when it crosses home.
+        home = Path.home().resolve()
+        if source.is_relative_to(home) and not root.is_relative_to(home):
+            raise Refusal(
+                f"Put {folder} under your home folder to keep your login out of "
+                f"the path to {path}."
+            )
+        digest = hashlib.sha256()
+        with path.open("rb") as file:
+            for block in iter(lambda: file.read(1024 * 1024), b""):
+                digest.update(block)
+    except (OSError, RuntimeError) as error:
+        raise Refusal(f"Cannot read file {path}.") from error
+    except ValueError as error:
+        raise Refusal(f"Keep {path} and {folder} on the same drive.") from error
+    return {"path": relative.as_posix(), "sha256": digest.hexdigest()}
+
+
+def _protect(folder: Path, names: list[str], sources: list[Path], force: bool) -> None:
+    for name in names:
+        target = folder / name
+        if target.is_symlink() or target.exists():
+            if not force:
+                raise Refusal(f"Use --force to replace the existing {target}.")
+            if target.is_symlink() or not target.is_file():
+                raise Refusal(f"Only a regular file can be replaced at {target}.")
+            if any(source.exists() and source.samefile(target) for source in sources):
+                raise Refusal(f"Cannot replace input file {target}.")
+
+
+def _publish(
+    stage: Path, folder: Path, names: list[str], sources: list[Path], force: bool
+) -> None:
+    lock = folder / ".sheet-writing"
+    try:
+        lock.mkdir()
+    except FileExistsError as error:
+        raise Refusal(f"Check {lock} for a running or interrupted review.") from error
+
+    # Retire the old manifest first, before replacing any PNG. A killed
+    # writer leaves its backups under the lock, never a mixed review.
+    saved = []
+    installed = []
+    try:
+        _protect(folder, names, sources, force)
+        for name in names:
+            target = folder / name
+            if force and target.exists():
+                target.replace(lock / (name + ".old"))
+                saved.append(name)
+        for name in names[1:]:
+            (stage / name).replace(folder / name)
+            installed.append(name)
+        if force:
+            (stage / "pending").replace(folder / "pairs.json")
+        else:
+            # Never replace a person's file even if it appeared during publication.
+            try:
+                os.link(stage / "pending", folder / "pairs.json")
+            except FileExistsError as error:
+                raise Refusal(f"Found a new pairs.json in {folder}.") from error
+    except (OSError, Refusal):
+        for name in installed:
+            (folder / name).unlink()
+        for name in reversed(saved):
+            (lock / (name + ".old")).replace(folder / name)
+        lock.rmdir()
+        raise
+    for name in saved:
+        (lock / (name + ".old")).unlink()
+    lock.rmdir()
+
+
+def make_sheet(
+    path: Path, pictures: dict[int, Path], folder: Path, force: bool
+) -> None:
+    sources = list(dict.fromkeys([path, *pictures.values()]))
+    names = ["pairs.json", "sheet.png", *(f"frame-{n}.png" for n in pictures)]
+    try:
+        _protect(folder, ["pairs.json"], sources, force)
+        files = {source: _source(source, folder) for source in sources}
+        parent = folder
+        missing = []
+        while not parent.is_dir():
+            if parent.exists() or parent == parent.parent:
+                raise Refusal(f"Cannot use {folder} as the output folder.")
+            missing.append(parent)
+            parent = parent.parent
+        with TemporaryDirectory(dir=parent, prefix=".sheet-") as temp:
+            stage = Path(temp)
+            film = extract(path, list(pictures), stage)
+            draw_sheet(stage, film, pictures)
+            for source, original in files.items():
+                if _source(source, folder) != original:
+                    raise Refusal(f"{source} changed while making the sheet.")
+            data = {
+                "film": {**files[path], **asdict(film)},
+                "pairs": [
+                    {"frame": index, "picture": files[picture], "still": []}
+                    for index, picture in pictures.items()
+                ],
+            }
+            (stage / "pending").write_text(
+                json.dumps(data, ensure_ascii=False, indent=2) + "\n", encoding="utf-8"
+            )
+            try:
+                folder.mkdir(parents=True, exist_ok=True)
+                _publish(stage, folder, names, sources, force)
+            except (OSError, Refusal):
+                # rmdir leaves any concurrent writer's files and lock intact.
+                for directory in missing:
+                    with suppress(OSError):
+                        directory.rmdir()
+                raise
+    except OSError as error:
+        raise Refusal(f"Cannot write the review in {folder}.") from error
