@@ -52,8 +52,9 @@ An earlier marked file may be inside as `pairs.json.old`. Move the folder out of
     same-place-check check review/pairs.json --kind flat
 
 Choose one kind for the whole review. Use `finished` for a finished-looking guide, even a soft one.
-Use `flat` for a layout that the picture fills in. **Flat checks only whether the picture contains
-the film's outlines. Anything the picture adds is not checked.**
+Use `flat` for a layout that the picture fills in. **Flat looks for the film's outlines in the
+picture. Anything the picture adds is not checked.** Both kinds use the shifts of matching
+boxes to look for a turn or change of size across the picture.
 
 Edit only the `still` lists in `pairs.json`. Give every pair at least one box, for example
 
@@ -64,6 +65,14 @@ Edit only the `still` lists in `pairs.json`. Give every pair at least one box, f
 
 Use a different name for each box in a pair. The four numbers are left, top, right and bottom,
 from 0 to 1 on the rulers. Mark areas that should stay still. Keep unrelated movement outside.
+For the whole picture check, spread at least three boxes across the frame.
+
+**Mark small boxes around what matters.** In one flat test drawing, removing a sign between
+posts still scored 0.994 over the whole frame and 0.782 in a close box that included a wire
+and edges of two posts. Both gave no warning. With a larger sign in a clear gap, removing
+it scored 0.911 over the whole frame. A box around just that sign gave exit 2 because the
+picture was blank there. Check important objects by eye even in a small box.
+
 The command reads the marked file without writing to it. For broken JSON it gives the line and
 column when available and uses nearby pair and box labels to help locate the error.
 
@@ -74,15 +83,27 @@ frame PNGs. Before publishing, it checks the sources and the marked file again.
 
 ### Reading the results
 
-- **0** means no warning in any box. A small change or a repeated pattern can still escape detection.
+- **0** means no warning in the boxes or in any whole picture check that ran. A small change
+  or a repeated pattern can still escape detection.
 - **1** means look here. A warning wins even if another box or pair has no reliable comparison.
-- **2** means no reliable comparison for at least one box or pair and no warning elsewhere,
-  or the command could not run. A pair with no boxes counts as uncertain. An invalid, tiny,
-  plain or noisy box cannot give an all-clear. Read the individual results even on exit 1.
+- **2** means the command could not run, or at least one comparison is uncertain and
+  none gave a warning. A possible turn or size change can be uncertain. So can a box
+  that is invalid, tiny, plain or noisy. A pair with no boxes counts as uncertain.
+  Read the individual results even on exit 1.
+
+The terminal and both reports give a separate whole picture result for each pair. If too
+few boxes gave no warning or their centres are too close together, the result says the
+whole picture was not checked for turning or size. Skipping this check leaves the box
+results to decide the exit.
 
 The tool replaces `report.json` and `report.png` beside the marked file. JSON gives the kind,
-the exit for the review, each pair and each box, and the measured numbers beside their limits.
-It includes checksums of the marked file and report PNG. The PNG shows the frame on the left and
+the exit for the review, each pair and each box, and box measurements beside their limits.
+It includes checksums of the marked file and report PNG.
+Each pair's `whole_picture` gives `checked`, `exit` (null if skipped), `message`, the number
+of distinct eligible centres (`centres`) and the number of eligible boxes at the shift limit
+(`at_limit`).
+
+The PNG shows the frame on the left and
 picture on the right. Numbers identify the boxes. Red marks show unmatched outline points and,
 in finished mode, local light or colour differences. The marks stay inside the boxes. The text
 gives the result even when a measure could not locate a particular difference.
@@ -127,3 +148,20 @@ the match fraction minus chance, divided by one minus chance. Fewer than 60 aski
   brightness difference and the largest spread between red, green and blue channel differences,
   in 8-bit channel units. Either at 75 or more warns. No warning requires both below 40 and all
   three outline scores high. Anything left over is uncertain.
+
+### Turning and size
+
+Only boxes with exit 0 contribute. The tool averages shifts at the same grid centre and
+needs at least three distinct centres. Their root mean square distance from their mean
+position must be at least one sixth of the grid's longer side. It fits one translation,
+turn and uniform scale by least squares. A common push alone gives no turn or size warning.
+
+These starting limits apply to the fit. It tends to read low on the
+[trial drawings](measured.md), so the reports give no estimate of the amount.
+
+- A turn of at least 0.6 degrees or a size change of at least 1.4 percent either way
+  calls for a look by eye (exit 2).
+- At 1 degree or 2 percent and above, the result is a warning (exit 1), unless any
+  contributing shift reached the search limit on either axis. Those shifts can stop
+  short of the best match. They still count in the fit, but then even a strong signal
+  gives exit 2. A separate box warning still wins.

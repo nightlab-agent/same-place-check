@@ -19,6 +19,9 @@ pairs.json. Move the sources with the review to keep relative paths intact.
 
 Choose finished for a finished-looking film. Choose flat for a layout where
 only the plan outlines matter. Anything the picture adds is not checked in flat mode.
+Mark small boxes around important details. Checking for a turn or change of size
+needs at least three widely spaced boxes with no warning. If skipped, that check
+does not change the exit.
 Check replaces report.json and report.png beside pairs.json. Exit 0 means
 no warning, 1 means look here, 2 means the comparison is uncertain or unavailable.
 """
@@ -74,6 +77,9 @@ def _check(args: list[str]) -> int:
         print(report["note"])
     for number, pair in enumerate(report["pairs"], 1):
         label = f'Pair {number} (frame {pair["frame"]})'
+        whole = pair["whole_picture"]
+        stream = sys.stderr if whole["exit"] else sys.stdout
+        print(f'{label} - {whole["message"]}', file=stream)
         if not pair["still"]:
             print(label + ", no boxes to judge.", file=sys.stderr)
         for index, box in enumerate(pair["still"], 1):
