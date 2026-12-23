@@ -1,6 +1,6 @@
 # What has been measured
 
-One real case, 2026-12-23. Its pictures are private and are not in this repo. A guide film and four reference pictures
+Two private cases, 2026-12-23. Their pictures are not in this repo. The first: a guide film and four reference pictures
 of the same shot, and the finished clip at two of those moments. Rectangles were drawn by hand (yard, floor, racks,
 wall), then each was moved 12 times by up to 3 percent of the picture on every edge.
 
@@ -64,7 +64,7 @@ What it says:
 
 ## A second measure: which outlines of one side does the other have too?
 
-Measured 2026-12-23, session s2054, at 640 x 360. An outline counts as found when the other side has one within 3 points
+Measured 2026-12-23 at 640 x 360. An outline counts as found when the other side has one within 3 points
 that runs the same way (eight directions, a neighbour counts). Minus luck: the same count with the other side pushed
 aside by 34 points, eight ways. 0 is luck, 1 is all there. Fewer than 60 outline points: no answer. Strongest 9 percent
 of the asking side, strongest 24 percent of the answering side, a shift of up to 6 points.
@@ -84,7 +84,7 @@ The 18 boxes above, asked both ways:
   caught it (0.65 against 0.75).
 - 0.77 (racks 3, differs) and 0.83 (wall 15, agrees) are close. No limit between them is safe on this evidence.
 
-A second case, also private: four flat grey-box plan pictures, each with the detailed drawing made over it, and each with
+A second case, also private: four plain coloured layout pictures, each with the detailed drawing made over it, and each with
 the drawing of another place. Six equal boxes a pair, nobody left out. "Edge score" here is a short stand-in written for
 this test, close to the outline score above but not the same code.
 
@@ -99,7 +99,7 @@ this test, close to the outline score above but not the same code.
 
 ## The finished command, run on the private cases
 
-2026-12-23, session s2055. `check` as built, through its command line, on lossless films made from the same stills.
+2026-12-23. `check` as built, through its command line, on lossless films made from the same stills.
 
 | Case | Boxes | No warning | Warning | Look yourself |
 |---|---|---|---|---|
@@ -111,7 +111,7 @@ this test, close to the outline score above but not the same code.
 
 The limits were chosen on these cases, so this shows that the code does what was meant, not that the limits hold.
 
-**Six new plan and drawing pairs, never used for the limits** (same film and same artist as the flat case, six equal boxes a pair):
+**Six new plan and drawing pairs, never used for the limits** (from the same film as the flat case, six equal boxes a pair):
 
 | Case | Boxes | No warning | Warning | Look yourself | Score |
 |---|---|---|---|---|---|
@@ -131,24 +131,29 @@ The limits were chosen on these cases, so this shows that the code does what was
 | tilted 3 degrees | 30 | 1 | 5 |
 | mirrored | 0 | 22 | 14 |
 
-- **A small zoom or tilt of the whole picture gets through**, because every box may slide by itself.
+- **The boxes alone let a small zoom or tilt of the whole picture through**, because every box may slide by itself.
+  The whole picture check below was added for this.
 - The slides show it. One zoom and one tilt fitted to the slides of a pair's boxes that gave no warning (pairs with three or more):
   right pairs (10) tilt up to 0.2 degrees, zoom up to 1.1 percent either way; tilted 3 degrees (6) reads 1.1 to 1.6;
   zoomed to 105 (6) reads 1.7 to 2.9. At 110 percent the fit is no use (-0.8 to 4.2), there the boxes themselves begin to warn.
 - The fit reads low, so it can say "the whole picture seems turned or enlarged", never by how much.
-- Not tried: one thing missing from an otherwise right drawing in flat mode.
+- One thing missing from an otherwise right drawing in flat mode was tried only on simple test drawings (see the spec), not on these pairs.
 
-2026-12-23, session s2056. **The whole picture check** (a turn or a change of size, read from the shifts of all boxes), through the command line. No box result changed.
+2026-12-23, later. **The whole picture check** (a turn or a change of size, read from the shifts of all boxes), through the command line. No box result changed.
 
 The pairs its limits were chosen on: all 10 right ones no warning; all 6 tilted 3 degrees and all 6 zoomed to 105 percent "check it by eye".
 
 The same six drawings, changed by amounts not used for the limits (pairs of 6 that were flagged):
 
-| Tilt 1 degree | Tilt 2 | Tilt 3 the other way | Tilt 5 | Zoom 102 percent | Zoom 103 |
-|---|---|---|---|---|---|
-| 3 | 6 | 5 | 5, and one not checked | 2 | 4 |
+| Tilt 1 degree | Tilt 2 | Tilt 3 the other way | Tilt 5 | Zoom 102 percent | Zoom 103 | Shrunk to 97 | Shrunk to 95 |
+|---|---|---|---|---|---|---|---|
+| 3 | 6 | 5 | 5, and one not checked | 2 | 4 | 2 | 4 |
 
-**Two new plan and drawing pairs, never seen before** (same film, same artist, six equal boxes a pair):
+The shrunk drawings kept the unshrunk picture round their edge, which may have hidden part of the change.
+
+Pushed sideways only, by 1, 2, 3 and 5 percent: 3 of 24 pairs were called turned although they were not.
+
+**Two more plan and drawing pairs** (same film, six equal boxes a pair): one new view, and one view already used for the limits, with a new drawing over it:
 
 | Case | Boxes: no warning / warning / look yourself | Whole picture |
 |---|---|---|
@@ -157,12 +162,12 @@ The same six drawings, changed by amounts not used for the limits (pairs of 6 th
 | tilted 3 degrees, either way | 15 / 0 / 9 | 4 of 4 flagged |
 | zoomed to 103 and 105 percent | 15 / 0 / 9 | 4 of 4 flagged |
 
-- One of the two right drawings was flagged. Whether it is really drawn a little larger than its plan has not been measured.
-- A turn of 1 degree or a zoom of 2 to 3 percent often gets through.
-- Almost always one of the shifts had reached the search limit, so the answer is nearly always "check it by eye" and hardly ever a warning.
+- One of the two right drawings was flagged, the one over the view used before. An earlier drawing over that view was not. Whether the new one is really drawn a little larger than its plan has not been measured.
+- A turn of 1 degree or a change of size of 2 to 3 percent often gets through. At 5 percent smaller, 2 of 6 did.
+- One of the shifts had nearly always reached the search limit, so the answer is nearly always "check it by eye" and hardly ever a warning.
 
 ## What this does not show
 
-- That the limit 0.75 holds for other pictures, other styles or live action.
+- That the tool's limits hold for other pictures, other styles or live action.
 - That the agreeing case is typical: that clip had been made from those very pictures, so it is close to a copy.
 - That anybody saves money.

@@ -154,7 +154,9 @@ the match fraction minus chance, divided by one minus chance. Fewer than 60 aski
 Only boxes with exit 0 contribute. The tool averages shifts at the same grid centre and
 needs at least three distinct centres. Their root mean square distance from their mean
 position must be at least one sixth of the grid's longer side. It fits one translation,
-turn and uniform scale by least squares. A common push alone gives no turn or size warning.
+turn and uniform scale by least squares. An equal shift in
+every box gives no turn or size signal. In the trials, 3 of 24 pairs that were only pushed
+sideways were still sent for a look by eye.
 
 These starting limits apply to the fit. It tends to read low on the
 [trial drawings](measured.md), so the reports give no estimate of the amount.
