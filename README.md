@@ -25,13 +25,14 @@ For your own film you mark the boxes yourself: read the numbers off the rulers i
 
 | Exit | Means |
 |---|---|
-| 0 | no warning in any box |
+| 0 | no warning |
 | 1 | look here |
-| 2 | at least one box could not be judged, or the command could not run |
+| 2 | something could not be judged and wants your own eye, or the command could not run |
 
 ## What it can miss
 
-- A picture that is turned or enlarged a little as a whole. In our test most boxes gave no warning at 3 degrees or at 105 percent.
+- A picture that is turned by about 1 degree, or enlarged by 2 or 3 percent, as a whole. Larger changes it usually notices, but only if at least three boxes, spread across the picture, gave no warning. Otherwise it says that it did not check.
+- A small thing in a large box. Give what matters a small box of its own.
 - With `--kind flat`, anything the picture adds.
 - The limits come from very few films, all our own: [what was measured](01-context/measured.md).
 

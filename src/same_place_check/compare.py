@@ -191,12 +191,13 @@ def _verdict(metrics: dict, flat: bool) -> tuple[int, str]:
         or (outline >= OUTLINE[1] and min(forward, reverse) <= FINISHED[0])
     ):
         return uncertain
+    # A thing that moved also changes the colour where it stood. Name the outlines first.
+    if outline <= OUTLINE[0] and max(forward, reverse) <= FINISHED[0]:
+        return 1, "Look for other things where the outlines disagree."
     if metrics["colour"]["value"] >= COLOUR[1]:
         return 1, "Look for other things where the colour differs."
     if metrics["light"]["value"] >= LIGHT[1]:
         return 1, "Look for other things where the light differs."
-    if outline <= OUTLINE[0] and max(forward, reverse) <= FINISHED[0]:
-        return 1, "Look for other things where the outlines disagree."
     if (
         outline >= OUTLINE[1] and min(forward, reverse) >= FINISHED[1]
         and metrics["colour"]["value"] < COLOUR[0]

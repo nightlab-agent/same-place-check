@@ -258,7 +258,7 @@ def test_publication_failure_restores_review(inputs, capsys, monkeypatch):
     assert main(["sheet", "guide.mp4", "0=run.png", "-o", "review"]) == 0
     directory = Path("review").absolute()
     before = {p.name: p.read_bytes() for p in directory.iterdir()}
-    replace = os.replace
+    replace = Path.replace
     failed = False
 
     def fail_once(source, target):
@@ -268,7 +268,7 @@ def test_publication_failure_restores_review(inputs, capsys, monkeypatch):
             raise OSError("simulated write failure")
         return replace(source, target)
 
-    monkeypatch.setattr(os, "replace", fail_once)
+    monkeypatch.setattr(Path, "replace", fail_once)
     assert "review" in refuse(capsys, "guide.mp4", "1=run.png", "--force")
     assert failed
     assert {p.name: p.read_bytes() for p in directory.iterdir()} == before

@@ -1,3 +1,3 @@
 # State
 
-2026-12-23: folder, purpose, spec, `sheet` and `check` (93 tests). `check` misses a small zoom or tilt of the whole picture (01-context/measured.md). Next: read that from the boxes' slides, then make docs/example-report.png again. The worked example (examples/) runs from a clean install on Linux; Windows and macOS untried. Not released.
+2026-12-23: folder, purpose, spec, `sheet` and `check` (114 tests, Python 3.15, and 3.10 with numpy 1.26.0 and Pillow 10.3.0, Linux). `check` also looks for a turn or a change of size of the whole picture; small ones get through (01-context/measured.md). The worked example (examples/) runs from a clean install; Windows and macOS untried. Next: critics, then the publish dry run. Not released.

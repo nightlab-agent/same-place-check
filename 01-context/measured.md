@@ -138,6 +138,29 @@ The limits were chosen on these cases, so this shows that the code does what was
 - The fit reads low, so it can say "the whole picture seems turned or enlarged", never by how much.
 - Not tried: one thing missing from an otherwise right drawing in flat mode.
 
+2026-12-23, session s2056. **The whole picture check** (a turn or a change of size, read from the shifts of all boxes), through the command line. No box result changed.
+
+The pairs its limits were chosen on: all 10 right ones no warning; all 6 tilted 3 degrees and all 6 zoomed to 105 percent "check it by eye".
+
+The same six drawings, changed by amounts not used for the limits (pairs of 6 that were flagged):
+
+| Tilt 1 degree | Tilt 2 | Tilt 3 the other way | Tilt 5 | Zoom 102 percent | Zoom 103 |
+|---|---|---|---|---|---|
+| 3 | 6 | 5 | 5, and one not checked | 2 | 4 |
+
+**Two new plan and drawing pairs, never seen before** (same film, same artist, six equal boxes a pair):
+
+| Case | Boxes: no warning / warning / look yourself | Whole picture |
+|---|---|---|
+| right | 8 / 0 / 4 | one no warning, **one "seems enlarged, check it by eye"** |
+| the two swapped | 0 / 8 / 4 | not checked |
+| tilted 3 degrees, either way | 15 / 0 / 9 | 4 of 4 flagged |
+| zoomed to 103 and 105 percent | 15 / 0 / 9 | 4 of 4 flagged |
+
+- One of the two right drawings was flagged. Whether it is really drawn a little larger than its plan has not been measured.
+- A turn of 1 degree or a zoom of 2 to 3 percent often gets through.
+- Almost always one of the shifts had reached the search limit, so the answer is nearly always "check it by eye" and hardly ever a warning.
+
 ## What this does not show
 
 - That the limit 0.75 holds for other pictures, other styles or live action.

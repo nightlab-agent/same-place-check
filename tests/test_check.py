@@ -119,6 +119,22 @@ def test_named_warning(change, capsys):
         assert yard["colour"]["value"] >= yard["colour"]["high"]
 
 
+def test_moved_object_is_named_by_its_outlines():
+    def wall(x):
+        image = Image.new("RGB", (640, 360), "#d9c7a3")
+        pen = ImageDraw.Draw(image)
+        pen.rectangle((x, 90, x + 150, 250), "#8fc3dc", "#2b1a10", 6)
+        pen.line((x + 75, 90, x + 75, 250), "#2b1a10", 5)
+        pen.line((x, 170, x + 150, 170), "#2b1a10", 5)
+        return image
+
+    review(wall(330), wall(250), [{"name": "window", "box": [0.35, 0.15, 0.85, 0.8]}])
+    window, = check(1)
+    # The colour differs too, where the window stood. That is not the first thing to say.
+    assert window["colour"]["value"] >= window["colour"]["high"]
+    assert "outlines" in window["message"]
+
+
 def test_repeated_posts_cannot_hide_changed_sign():
     review(ImageChops.offset(posts(True), 10, 0), posts(False), [WHOLE])
     box, = check(1)
@@ -310,14 +326,14 @@ def test_report_replacement_failure_restores_both_files(monkeypatch, capsys):
     check(1)
     capsys.readouterr()
     before = REPORT.read_bytes(), PNG.read_bytes()
-    replace = os.replace
+    replace = Path.replace
 
     def refuse_report(source, target):
         if Path(source).name == "pending" and Path(target) == REPORT:
             raise OSError("simulated write failure")
         return replace(source, target)
 
-    monkeypatch.setattr(os, "replace", refuse_report)
+    monkeypatch.setattr(Path, "replace", refuse_report)
     assert main(["check", str(PAIRS), "--kind", "flat"]) == 2
     assert "report" in capsys.readouterr().err
     assert before == (REPORT.read_bytes(), PNG.read_bytes())
