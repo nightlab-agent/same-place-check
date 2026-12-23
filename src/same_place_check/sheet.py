@@ -3,7 +3,7 @@
 import hashlib
 import json
 import os
-from contextlib import suppress
+from contextlib import contextmanager, suppress
 from dataclasses import asdict
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -13,10 +13,21 @@ from .film import extract
 from .grid import draw_sheet
 
 
-def _source(path: Path, folder: Path) -> dict[str, str]:
+def checksum(path: Path) -> str:
     try:
         if not path.is_file():
             raise Refusal(f"Cannot read file {path}.")
+        digest = hashlib.sha256()
+        with path.open("rb") as file:
+            for block in iter(lambda: file.read(1024 * 1024), b""):
+                digest.update(block)
+    except OSError as error:
+        raise Refusal(f"Cannot read file {path}.") from error
+    return digest.hexdigest()
+
+
+def _source(path: Path, folder: Path) -> dict[str, str]:
+    try:
         # Resolve directories before computing '..' through a possible link.
         source = path.parent.resolve() / path.name
         root = folder.resolve()
@@ -28,15 +39,11 @@ def _source(path: Path, folder: Path) -> dict[str, str]:
                 f"Put {folder} under your home folder to keep your login out of "
                 f"the path to {path}."
             )
-        digest = hashlib.sha256()
-        with path.open("rb") as file:
-            for block in iter(lambda: file.read(1024 * 1024), b""):
-                digest.update(block)
     except (OSError, RuntimeError) as error:
         raise Refusal(f"Cannot read file {path}.") from error
     except ValueError as error:
         raise Refusal(f"Keep {path} and {folder} on the same drive.") from error
-    return {"path": relative.as_posix(), "sha256": digest.hexdigest()}
+    return {"path": relative.as_posix(), "sha256": checksum(path)}
 
 
 def _protect(folder: Path, names: list[str], sources: list[Path], force: bool) -> None:
@@ -51,15 +58,27 @@ def _protect(folder: Path, names: list[str], sources: list[Path], force: bool) -
                 raise Refusal(f"Cannot replace input file {target}.")
 
 
-def _publish(
-    stage: Path, folder: Path, names: list[str], sources: list[Path], force: bool
-) -> None:
+@contextmanager
+def writing(folder: Path):
     lock = folder / ".sheet-writing"
     try:
         lock.mkdir()
     except FileExistsError as error:
         raise Refusal(f"Check {lock} for a running or interrupted review.") from error
 
+    try:
+        yield lock
+    finally:
+        # Keep backups for recovery if rollback itself was interrupted.
+        if not any(lock.iterdir()):
+            lock.rmdir()
+
+
+def publish(
+    stage: Path, lock: Path, names: list[str], sources: list[Path], force: bool
+) -> None:
+    folder = lock.parent
+    manifest = folder / names[0]
     # Retire the old manifest first, before replacing any PNG. A killed
     # writer leaves its backups under the lock, never a mixed review.
     saved = []
@@ -75,11 +94,11 @@ def _publish(
             (stage / name).replace(folder / name)
             installed.append(name)
         if force:
-            (stage / "pending").replace(folder / "pairs.json")
+            (stage / "pending").replace(manifest)
         else:
             # Never replace a person's file even if it appeared during publication.
             try:
-                os.link(stage / "pending", folder / "pairs.json")
+                os.link(stage / "pending", manifest)
             except FileExistsError as error:
                 raise Refusal(f"Found a new pairs.json in {folder}.") from error
     except (OSError, Refusal):
@@ -87,11 +106,9 @@ def _publish(
             (folder / name).unlink()
         for name in reversed(saved):
             (lock / (name + ".old")).replace(folder / name)
-        lock.rmdir()
         raise
     for name in saved:
         (lock / (name + ".old")).unlink()
-    lock.rmdir()
 
 
 def make_sheet(
@@ -128,7 +145,8 @@ def make_sheet(
             )
             try:
                 folder.mkdir(parents=True, exist_ok=True)
-                _publish(stage, folder, names, sources, force)
+                with writing(folder) as lock:
+                    publish(stage, lock, names, sources, force)
             except (OSError, Refusal):
                 # rmdir leaves any concurrent writer's files and lock intact.
                 for directory in missing:

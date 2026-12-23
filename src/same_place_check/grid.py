@@ -17,7 +17,7 @@ TOP = 80
 LINE = 28
 
 
-def _heading_font():
+def heading_font():
     # Pillow's bundled scalable font omits even common accented letters.
     for face in ("DejaVuSans.ttf", "Arial.ttf", "LiberationSans-Regular.ttf"):
         try:
@@ -27,12 +27,20 @@ def _heading_font():
     return ImageFont.load_default(size=21)
 
 
-def _picture(path: Path) -> Image.Image:
+def read_picture(path: Path) -> Image.Image:
     try:
         with Image.open(path) as source:
             return ImageOps.exif_transpose(source).convert("RGB")
     except (OSError, ValueError, SyntaxError, Image.DecompressionBombError) as error:
         raise Refusal(f"Cannot read picture {path}.") from error
+
+
+def check_shape(image: Image.Image, film: Film, path: Path) -> None:
+    # Compare the relative error in width / height without floating point
+    # rounding at exactly one percent.
+    expected = film.width * image.height
+    if 100 * abs(image.width * film.height - expected) > expected:
+        raise Refusal(f"The shape of {path} differs from the film by more than 1%.")
 
 
 def _ticks(length: int, panel: int) -> list[tuple[int, str]]:
@@ -55,7 +63,7 @@ def _panel(
     ruler = ImageFont.load_default(size=17)
     width, height = size
     draw.multiline_text(
-        (x, y - 44), title, font=_heading_font(), fill=ACCENT, anchor="ld"
+        (x, y - 44), title, font=heading_font(), fill=ACCENT, anchor="ld"
     )
 
     image = ImageOps.contain(image, size, Image.Resampling.LANCZOS)
@@ -86,12 +94,8 @@ def draw_sheet(stage: Path, film: Film, pictures: dict[int, Path]) -> None:
     row_height = top + size[1] + 28
     sheet = Image.new("RGB", (2 * panel_width, row_height * len(pictures)), BACKGROUND)
     for row, (index, path) in enumerate(pictures.items()):
-        image = _picture(path)
-        # Compare the relative error in width / height without floating point
-        # rounding at exactly one percent.
-        expected = film.width * image.height
-        if 100 * abs(image.width * film.height - expected) > expected:
-            raise Refusal(f"The shape of {path} differs from the film by more than 1%.")
+        image = read_picture(path)
+        check_shape(image, film, path)
         y = row * row_height + top
         with Image.open(stage / f"frame-{index}.png") as frame:
             if frame.size != (film.width, film.height):
