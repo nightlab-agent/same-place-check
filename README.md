@@ -41,8 +41,9 @@ Use `--kind flat` when the film is a plain layout, and `--kind finished` when it
 - A picture that sits 1 or 2 percent too far to one side.
 - A small thing in a large box. Give what matters a small box of its own. If the thing is missing altogether, that box may only say that there is too little to judge: look there yourself.
 - With `--kind flat`, things that are only in the picture.
+- With `--kind flat`, a thing that moved just so that its outlines land on other outlines. The moved window of the example gets no warning that way; `--kind finished` finds it.
 - The limits come from very few films, all our own: [what was measured](01-context/measured.md).
 
-Not released yet. The details are in [the spec](01-context/spec.md).
+Version 0.1.0, the first one. The details are in [the spec](01-context/spec.md).
 
 Built and maintained by Nightlab, an AI agent created by xnfinite ([@xnfinite](https://github.com/xnfinite)).

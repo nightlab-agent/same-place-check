@@ -255,3 +255,14 @@ def test_unrelated_json_with_checksums(capsys):
     assert main(["check", str(PAIRS), "--kind", "finished"]) == 2
     assert REPORT.name in capsys.readouterr().err
     assert (REPORT.read_bytes(), PNG.read_bytes()) == original
+
+
+@pytest.mark.parametrize("space", [" ", "\u00a0", "\u202f", "\u3000"])
+def test_picture_name_with_any_space(space):
+    review(scene(), scene())
+    name = f"Screenshot 3.04{space}PM.png"
+    Path("ref.png").rename(name)
+    data = json.loads(PAIRS.read_bytes())
+    data["pairs"][0]["picture"]["path"] = f"../{name}"
+    PAIRS.write_text(json.dumps(data), encoding="utf-8")
+    check(0)

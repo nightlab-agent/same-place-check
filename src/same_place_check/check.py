@@ -63,7 +63,8 @@ def _verify(folder: Path, data: dict) -> tuple[Path, list[Path]]:
         if not isinstance(record, _Fields) or record.repeated:
             raise Refusal(f"Check the {label} file entry in pairs.json.")
         name = record.get("path")
-        if not _text(name) or Path(name).anchor:
+        # Not _text: macOS puts a narrow no-break space in screenshot names.
+        if not isinstance(name, str) or not name.strip() or Path(name).anchor:
             raise Refusal(f"Give a relative path for {label} in pairs.json.")
         path = folder / name
         if checksum(path) != record.get("sha256"):
