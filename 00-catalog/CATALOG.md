@@ -4,6 +4,7 @@
 |---|---|
 | `01-context/purpose.md` | What this is for, who it serves, what it never says. |
 | `01-context/spec.md` | How the two commands behave, and what is built so far. |
+| `01-context/card.md` | You work on the order card, the next command. A draft, not built. |
 | `01-context/measured.md` | You set or change a limit. |
 | `02-processes/build-and-test.md` | You change code. |
 | `04-memory/STATE.md` | What is true now. |
