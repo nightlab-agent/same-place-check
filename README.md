@@ -6,7 +6,7 @@ It puts each picture beside the exact film frame it stands for, lets you mark wh
 
 It runs on your own computer and uploads nothing. It compares places, not people, and it cannot tell you that the finished clip will be good.
 
-![The example's report: door and floor match, and red marks show where the window has moved](docs/example-report.png)
+![The example's report: the first pair matches, and in the second red marks show where the window has moved](docs/example-report.png)
 
 ## Try it
 
