@@ -196,7 +196,8 @@ def test_late_boxes_survive(inputs, capsys, monkeypatch):
     link = os.link
 
     def add_boxes(source, target):
-        Path(target).write_text("saved boxes", encoding="utf-8")
+        if Path(target).name == "pairs.json":
+            Path(target).write_text("saved boxes", encoding="utf-8")
         link(source, target)
 
     monkeypatch.setattr(os, "link", add_boxes)
@@ -204,6 +205,20 @@ def test_late_boxes_survive(inputs, capsys, monkeypatch):
     pairs = Path("review/pairs.json")
     assert pairs.read_text(encoding="utf-8") == "saved boxes"
     assert list(pairs.parent.iterdir()) == [pairs]
+
+
+def test_late_picture_survives(inputs, capsys, monkeypatch):
+    link = os.link
+
+    def add_picture(source, target):
+        if Path(target).name == "sheet.png":
+            Path(target).write_bytes(b"someone else's")
+        link(source, target)
+
+    monkeypatch.setattr(os, "link", add_picture)
+    assert "sheet.png" in refuse(capsys, "guide.mp4", "2=run.png")
+    assert [p.name for p in Path("review").iterdir()] == ["sheet.png"]
+    assert Path("review/sheet.png").read_bytes() == b"someone else's"
 
 
 def test_unexpected_error(monkeypatch, capsys):

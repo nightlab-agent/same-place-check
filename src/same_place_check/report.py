@@ -55,7 +55,7 @@ def _measure(images, panels, box: dict, flat: bool, number: int) -> None:
         )
 
 
-def _exit(results: list[dict]) -> int:
+def review_exit(results: list[dict]) -> int:
     codes = {result["exit"] for result in results if result["exit"] is not None}
     if 1 in codes:
         return 1
@@ -158,7 +158,7 @@ def draw_report(
             _measure((frame, picture), panels, box, flat, index)
         whole = _whole_picture(size, pair["still"])
         pair["whole_picture"] = whole
-        pair["exit"] = _exit([*pair["still"], whole])
+        pair["exit"] = review_exit([*pair["still"], whole])
         if not pair["still"]:
             pair["message"] = "No boxes to judge."
         title = wrap(pair["picture"], width=SIDE // 22, drop_whitespace=False)
@@ -185,4 +185,4 @@ def draw_report(
             y += LINE
         y += GAP
     canvas.save(stage / "report.png")
-    return {"kind": kind, "note": note, "exit": _exit(pairs), "pairs": pairs}
+    return {"kind": kind, "note": note, "exit": review_exit(pairs), "pairs": pairs}

@@ -36,7 +36,7 @@ def _location(error: json.JSONDecodeError) -> str:
     return f"{hint} at line {error.lineno}, column {error.colno}"
 
 
-def _read(path: Path) -> tuple[bytes, dict]:
+def read_pairs(path: Path) -> tuple[bytes, dict]:
     try:
         original = path.read_bytes()
         # A corner just outside 1 can already round to 1 as a binary float.
@@ -121,10 +121,16 @@ def _protect_reports(folder: Path) -> None:
     if manifest.is_symlink() or not manifest.is_file():
         raise Refusal(f"Cannot replace {manifest}.")
 
+    previous = read_report(manifest)
+    if png.is_symlink() or (png.exists() and checksum(png) != previous["png_sha256"]):
+        raise Refusal(f"Cannot replace {png} because it does not match {manifest}.")
+
+
+def read_report(manifest: Path) -> dict:
     # Editing boxes changes pairs_sha256. Only the old PNG must still match.
     unknown = f"Cannot recognise {manifest} as a same-place-check report."
     try:
-        _, previous = _read(manifest)
+        _, previous = read_pairs(manifest)
     except Refusal as error:
         raise Refusal(unknown) from error
     if (
@@ -144,12 +150,11 @@ def _protect_reports(folder: Path) -> None:
         )
     ):
         raise Refusal(unknown)
-    if png.is_symlink() or (png.exists() and checksum(png) != previous["png_sha256"]):
-        raise Refusal(f"Cannot replace {png} because it does not match {manifest}.")
+    return previous
 
 
 def _run(path: Path, kind: str, stage: Path, lock: Path) -> dict:
-    original, data = _read(path)
+    original, data = read_pairs(path)
     film, pictures = _verify(path.parent, data)
     pairs = []
     numbers = []

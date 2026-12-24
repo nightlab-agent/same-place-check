@@ -1,6 +1,7 @@
 # Spec
 
-Two commands. Everything stays on the user's computer.
+Everything stays on the user's computer. This page covers `sheet` and `check`.
+The four commands for an order are in [the order card](card.md).
 
 ## 1. sheet
 
@@ -50,11 +51,13 @@ only if ffmpeg reports that it does not recognise the option. Apart from that
 retry, either media tool returning an error or writing to standard error stops
 the review. The refusal includes the first error line when available.
 
-The tool publishes `pairs.json` last. Without `--force` it uses a hard link so it cannot overwrite boxes
-saved during the run. Use a local drive that supports hard links.
+The tool publishes `pairs.json` last. Without `--force` it uses hard links so it cannot overwrite boxes
+or any other file saved during the run. Use a local drive that supports hard links.
 During replacement it moves the old file aside first. If a run stops
 with a `.sheet-writing` folder, check that the writer has stopped and save that folder before retrying.
 An earlier marked file may be inside as `pairs.json.old`. Move the folder out of the review to release the lock.
+A stopped run can also leave a private folder whose name starts with `.sheet-`. It holds unfinished
+frames and can be deleted once the writer has stopped.
 
 ## 2. check
 

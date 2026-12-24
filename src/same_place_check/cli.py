@@ -7,6 +7,10 @@ from .sheet import make_sheet
 
 HELP = """Usage: same-place-check sheet FILM FRAME=PICTURE ... -o FOLDER [--force]
        same-place-check check PAIRS.json --kind finished|flat
+       same-place-check card ORDER.json -o FOLDER
+       same-place-check agree CARD/card.json --by NAME --words WORDS --code CODE
+       same-place-check ready CARD/card.json
+       same-place-check use CARD/card.json
 
 Count from frame 0 in display order. Try this with your own files.
   same-place-check sheet guide.mp4 22=run.png 56=brake.png -o review
@@ -28,6 +32,13 @@ does not change the exit.
 Check writes report.json and report.png beside pairs.json. It replaces only
 reports it recognises. Exit 0 means no warning, 1 means look here, 2 means
 the comparison is uncertain or unavailable.
+
+For a paid clip, make a new card and read card.html. Ask for the price and
+the code at the end of the page in the reply. Agree records the exact words.
+Anyone with write access can do this. Keep the original reply separately.
+Ready only reads. Run use just before ordering and proceed only on exit 0.
+Use marks one card used once. Even a failed order needs a new card and yes.
+These commands exit 2 on refusal. None sends an order.
 """
 
 
@@ -103,17 +114,48 @@ def _check(args: list[str]) -> int:
     return report["exit"]
 
 
+def _card(command: str, args: list[str]) -> None:
+    from .agreement import agree, ready
+
+    if command == "card":
+        from .card import make_card
+
+        if len(args) == 3 and args[0] == "-o":
+            args = [args[2], *args[:2]]
+        if len(args) != 3 or args[1] != "-o" or not all(args):
+            raise Refusal("Give an order.json file and -o FOLDER.")
+        make_card(Path(args[0]), Path(args[2]))
+        print("Wrote card.json and card.html. Read card.html before agreeing.")
+    elif command == "agree":
+        if len(args) != 7 or set(args[1::2]) != {"--by", "--words", "--code"}:
+            raise Refusal("Give card.json, --by NAME, --words WORDS and --code CODE.")
+        options = dict(zip(args[1::2], args[2::2]))
+        agree(Path(args[0]), options["--by"], options["--words"], options["--code"])
+        print("Recorded the reply in agreement.json.")
+    else:
+        if len(args) != 1:
+            raise Refusal("Give one card.json file.")
+        code = ready(Path(args[0]), use=command == "use")
+        if command == "use":
+            print(f"Card {code} marked used for one order.")
+        else:
+            print(f"Card {code} is ready. Run use just before ordering.")
+
+
 def main(argv: list[str] | None = None) -> int:
     try:
         for stream in (sys.stdout, sys.stderr):
             if hasattr(stream, "reconfigure"):
                 stream.reconfigure(errors="backslashreplace")
         args = sys.argv[1:] if argv is None else argv
-        if (
-            args and args[-1] in ("--help", "-h")
-            and args[:-1] in ([], ["sheet"], ["check"])
+        orders = ("card", "agree", "ready", "use")
+        if args and args[-1] in ("--help", "-h") and (
+            len(args) == 1 or len(args) == 2 and args[0] in ("sheet", "check", *orders)
         ):
             print(HELP, end="")
+            return 0
+        if args and args[0] in orders:
+            _card(args[0], args[1:])
             return 0
         if args and args[0] == "check":
             return _check(args[1:])

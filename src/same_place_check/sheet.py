@@ -26,7 +26,7 @@ def checksum(path: Path) -> str:
     return digest.hexdigest()
 
 
-def _source(path: Path, folder: Path) -> dict[str, str]:
+def source_file(path: Path, folder: Path) -> dict[str, str]:
     try:
         # Resolve directories before computing '..' through a possible link.
         source = path.parent.resolve() / path.name
@@ -81,6 +81,14 @@ def writing(folder: Path):
             lock.rmdir()
 
 
+def link_new(source: Path, target: Path) -> None:
+    """Publish a complete file without replacing even a late arrival."""
+    try:
+        os.link(source, target)
+    except FileExistsError as error:
+        raise Refusal(f"Found a new {target.name} in {target.parent}.") from error
+
+
 def publish(
     stage: Path, lock: Path, names: list[str], sources: list[Path], force: bool
 ) -> None:
@@ -98,19 +106,27 @@ def publish(
                 target.replace(lock / (name + ".old"))
                 saved.append(name)
         for name in names[1:]:
-            (stage / name).replace(folder / name)
+            if force:
+                (stage / name).replace(folder / name)
+            else:
+                link_new(stage / name, folder / name)
             installed.append(name)
         if force:
             (stage / "pending").replace(manifest)
         else:
-            # Never replace a person's file even if it appeared during publication.
-            try:
-                os.link(stage / "pending", manifest)
-            except FileExistsError as error:
-                raise Refusal(f"Found a new pairs.json in {folder}.") from error
+            link_new(stage / "pending", manifest)
     except (OSError, Refusal):
         for name in installed:
-            (folder / name).unlink()
+            target = folder / name
+            if not force:
+                # The staged link lets us recognise our own file on rollback.
+                # Leave a page another writer put in its place alone.
+                try:
+                    if not os.path.samestat(target.lstat(), (stage / name).stat()):
+                        continue
+                except FileNotFoundError:
+                    continue
+            target.unlink()
         for name in reversed(saved):
             (lock / (name + ".old")).replace(folder / name)
         raise
@@ -125,7 +141,7 @@ def make_sheet(
     names = ["pairs.json", "sheet.png", *(f"frame-{n}.png" for n in pictures)]
     try:
         _protect(folder, ["pairs.json"], sources, force)
-        files = {source: _source(source, folder) for source in sources}
+        files = {source: source_file(source, folder) for source in sources}
         parent = folder
         missing = []
         while not parent.is_dir():
@@ -138,7 +154,7 @@ def make_sheet(
             film = extract(path, list(pictures), stage)
             draw_sheet(stage, film, pictures)
             for source, original in files.items():
-                if _source(source, folder) != original:
+                if source_file(source, folder) != original:
                     raise Refusal(f"{source} changed while making the sheet.")
             data = {
                 "film": {**files[path], **asdict(film)},
