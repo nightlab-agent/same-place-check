@@ -33,7 +33,8 @@ Give at least one input and a job in words for each. The tool uses the
 [picture and film readers](spec.md) to make previews. A still picture must be opaque.
 The page shows frame 0 for a film, including an animation it can decode as a film.
 For a reference in `sheet` or `check`, save the frame you want as a still picture.
-A phone photo with a second picture (MPO) and a multi-page TIFF count as pictures.
+A phone photo with a second picture (MPO), a multi-page TIFF and a layered
+Photoshop file count as pictures.
 The inputs need not have the same shape. Watch the original film and inspect the full pictures too.
 
 `prompt` names a nonempty text file without NUL characters. The optional `open` list

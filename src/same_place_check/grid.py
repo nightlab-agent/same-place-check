@@ -28,8 +28,9 @@ def heading_font():
 
 
 def is_animation(source: Image.Image) -> bool:
-    # Pillow also flags a phone photo with a second picture or a multi-page TIFF.
-    return source.format not in ("MPO", "TIFF") and getattr(source, "is_animated", False)
+    # Pillow also flags a phone photo with a second picture, a multi-page TIFF
+    # and a Photoshop file with layers.
+    return source.format not in ("MPO", "TIFF", "PSD") and getattr(source, "is_animated", False)
 
 
 def read_picture(path: Path) -> Image.Image:

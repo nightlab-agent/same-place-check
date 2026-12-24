@@ -34,7 +34,7 @@ It refuses the following inputs.
 - a source path that cannot be saved as UTF-8;
 - an animated reference picture, including animated GIF, WebP and PNG (APNG).
   Save the frame you want as a still picture. A phone photo with a second picture
-  (MPO) and a multi-page TIFF count as pictures.
+  (MPO), a multi-page TIFF and a layered Photoshop file count as pictures.
 - a picture with transparent or partly transparent pixels. Save it on the background
   you want to compare. A fully opaque picture with an alpha channel is fine;
 - a 16-bit grey picture. Convert it to 8-bit grey or RGB first;

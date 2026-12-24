@@ -1,6 +1,7 @@
 import hashlib
 import json
 import os
+import struct
 import subprocess
 from pathlib import Path
 
@@ -272,3 +273,26 @@ def test_check_refuses_old_animated_reference(inputs, capsys):
     assert "animated" in capsys.readouterr().err.lower()
     assert not Path("review/report.json").exists()
     assert not Path("review/report.png").exists()
+
+
+@pytest.mark.parametrize("layers", [1, 2])
+def test_layered_photoshop_still(inputs, layers):
+    records = channels = b""
+    for _ in range(layers):
+        extra = struct.pack(">II", 0, 0) + b"\x03run"
+        records += struct.pack(">iiiiH", 0, 0, 1, 1, 3)
+        records += b"".join(struct.pack(">hI", channel, 3) for channel in range(3))
+        records += b"8BIMnorm" + bytes([255, 0, 0, 0]) + struct.pack(">I", len(extra)) + extra
+        channels += b"\0\0\x80" * 3
+    body = struct.pack(">h", layers) + records + channels
+    body += b"\0" * (len(body) % 2)
+    info = struct.pack(">I", len(body)) + body + struct.pack(">I", 0)
+    size = 192 * 96
+    Path("run.psd").write_bytes(
+        b"8BPS" + struct.pack(">H6xHIIHH", 1, 3, 96, 192, 8, 3) + bytes(8)
+        + struct.pack(">I", len(info)) + info
+        + b"\0\0" + bytes([200]) * size + bytes([30]) * size * 2
+    )
+    with Image.open("run.psd") as source:
+        assert source.n_frames == layers
+    assert main(["sheet", "guide.mp4", "0=run.psd", "-o", "review"]) == 0
