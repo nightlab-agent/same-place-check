@@ -18,6 +18,8 @@ from .sheet import checksum, publish, source_file, writing
 
 
 def _source(path: Path, folder: Path) -> dict:
+    if not path.exists():
+        raise Refusal(f"Cannot find {path.name!r}. Paths in the order start beside the order file.")
     try:
         return source_file(path, folder)
     except (Refusal, OSError, ValueError) as error:
@@ -237,7 +239,8 @@ def _prepare(path: Path, folder: Path, stage: Path) -> dict:
     return card
 
 
-def make_card(path: Path, folder: Path) -> None:
+def make_card(path: Path, folder: Path) -> str:
+    """Return what the page says about the check."""
     try:
         folder.mkdir(parents=True, exist_ok=True)
         unused(folder, new_card=True)
@@ -256,3 +259,4 @@ def make_card(path: Path, folder: Path) -> None:
                 ) from error
     except OSError as error:
         raise Refusal("Cannot write the card. Use a local folder with hard links.") from error
+    return card["check"]["message"]

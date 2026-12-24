@@ -4,6 +4,8 @@
 
 It puts each picture beside the exact film frame it stands for, lets you mark what should match (floor, wall, window), and marks in red the differences it can locate.
 
+If somebody else pays for the clip, it can also put the order on one page for their yes.
+
 It runs on your own computer and uploads nothing. It compares places, not people, and it cannot tell you that the finished clip will be good.
 
 ![The example's report: the first pair matches, and in the second red marks show where the window has moved](docs/example-report.png)
@@ -37,17 +39,25 @@ Use `--kind flat` when the film is a plain layout, and `--kind finished` when it
 
 ## One yes for one clip
 
-Somebody prepares a paid clip, somebody else decides. The second part puts the whole order on one page: files, settings, the text, the price you typed, and what the check said.
+The second part is for paid clips where one person, or an agent, prepares the order and somebody else says yes. If you decide alone, you can skip it.
+It puts the whole order on one page: files, settings, the text, the price you typed, and what the check above found.
 
-    same-place-check card order.json -o card-07
-    same-place-check agree card-07/card.json --by "Mia" --words "yes, 48 credits, 73BC92EA" --code 73BC92EA
-    same-place-check use card-07/card.json
+With the example's own order:
 
-Send `card-07/card.html` to the person who decides. It works offline and is laid out for a phone. The code stands at its end and is different for every card.
-`agree` writes down their reply. `use`, just before you order, ends with exit 0 only once for each card. It refuses if a file, the text or a setting has changed since the page was made.
+    same-place-check card try/order.json -o card-01
 
-It orders nothing, knows no prices, and is not a lock: anybody who can write to the folder, an agent too, can write a yes into it. Keep the original reply somewhere else.
-How to write `order.json`, and the rest: [the order card](01-context/card.md).
+Send `card-01/card.html` to the person who decides, with `report.png` if the check left marks. It works offline and is laid out for a phone. A code stands at its end, different for every card. When they have said yes, put their words and the code from your card in here:
+
+    same-place-check agree card-01/card.json --by "Mia" --words "yes, 48 credits, CODE" --code CODE
+
+Then, just before you order:
+
+    same-place-check use card-01/card.json
+
+`use` ends with exit 0 once for this card. It refuses the second time, and also if a file, the text or a setting has changed since the page was made.
+
+What it does not do: it orders nothing, knows no prices, and does not understand the reply, so record only a yes. It is not a lock either: a copied folder can be used again, and anybody who can write to the folder, an agent too, can write a yes into it. Keep the original reply somewhere else.
+For your own clip, write an `order.json` like `try/order.json`: [the order card](01-context/card.md) explains every line.
 
 ## What it can miss
 

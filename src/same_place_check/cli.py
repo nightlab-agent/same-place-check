@@ -124,7 +124,8 @@ def _card(command: str, args: list[str]) -> None:
             args = [args[2], *args[:2]]
         if len(args) != 3 or args[1] != "-o" or not all(args):
             raise Refusal("Give an order.json file and -o FOLDER.")
-        make_card(Path(args[0]), Path(args[2]))
+        result = make_card(Path(args[0]), Path(args[2]))
+        print(f"Check: {result}")
         print("Wrote card.json and card.html. Read card.html before agreeing.")
     elif command == "agree":
         if len(args) != 7 or set(args[1::2]) != {"--by", "--words", "--code"}:

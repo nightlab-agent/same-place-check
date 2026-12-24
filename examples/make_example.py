@@ -1,6 +1,7 @@
 """Draw a small guide film and two reference pictures to try same-place-check on.
 
-    python make_example.py FOLDER          writes guide.mkv, before.png and after.png
+    python make_example.py FOLDER          writes guide.mkv, before.png, after.png,
+                                           order.json and prompt.txt
     python make_example.py --mark REVIEW   puts the example's boxes into REVIEW/pairs.json
 
 In after.png the window has moved away from the lamp. Everything else is where the film has it.
@@ -18,6 +19,22 @@ BOXES = {
     "window": [0.52, 0.10, 0.92, 0.58],
     "door": [0.08, 0.14, 0.32, 0.74],
     "floor": [0.0, 0.76, 1.0, 1.0],
+}
+
+# For the card command. The service and the price are made up.
+ORDER = {
+    "name": "Courtyard, the ball rolls",
+    "service": "an example, no real service",
+    "settings": {"seconds": 2, "size": "960x540"},
+    "price": "48 credits",
+    "prompt": "prompt.txt",
+    "inputs": [
+        {"file": "guide.mkv", "job": "the movement"},
+        {"file": "before.png", "job": "the look, and the first picture"},
+        {"file": "after.png", "job": "the last picture"},
+    ],
+    "check": "../review/report.json",
+    "open": ["whether the lamp stays where it is"],
 }
 
 
@@ -61,6 +78,11 @@ def make(folder: Path) -> None:
     subprocess.run(command, input=frames, check=True)
     scene(300 + 4 * 12, finished=True).save(folder / "before.png")
     scene(300 + 4 * 36, window=540, finished=True).save(folder / "after.png")
+
+    (folder / "order.json").write_text(json.dumps(ORDER, indent=2) + "\n", encoding="utf-8")
+    (folder / "prompt.txt").write_text(
+        "A red ball rolls across the courtyard. The camera stands still.\n", encoding="utf-8"
+    )
 
 
 def mark(review: Path) -> None:
