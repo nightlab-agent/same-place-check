@@ -24,11 +24,17 @@ Paths are relative to `pairs.json`. For the example above, the film is `../guide
 sources together, keeping their layout. The review contains the selected frames and sheet, with no copy of
 the original film or picture files. Check names before sharing.
 
-Success exits 0. A refusal exits 2 with one sentence naming the file or number and leaves the review unchanged.
+Success exits 0 and names the sheet and the file to mark. If earlier reports are present,
+the command leaves them in place and warns that they have not been updated, even with `--force`.
+A refusal exits 2 with one line naming the file or number and leaves the review unchanged.
 It refuses the following inputs.
 
 - a film or picture that is missing or cannot be read;
-- a frame the film does not have (the sentence gives the last one it has);
+- a source path that cannot be saved as UTF-8;
+- a picture with transparent or partly transparent pixels. Save it on the background
+  you want to compare. A fully opaque picture with an alpha channel is fine;
+- a 16-bit grey picture. Convert it to 8-bit grey or RGB first;
+- a frame the film does not have (the message gives the last one it has);
 - a frame number that is negative, not a whole number, or given twice;
 - a picture whose shape differs from the film's by more than one percent (it never stretches or crops);
 - paths that would have to include the user's home folder name or cross drives;
@@ -39,6 +45,10 @@ It refuses the following inputs.
 The tool corrects non-square pixels to the nearest whole display width before applying quarter turns.
 It reads picture orientation from EXIF. It refuses uncertain display transforms and changes of size,
 pixel format, pixel shape or orientation within a film.
+For frame extraction it tries `-fps_mode passthrough` and retries with `-vsync 0`
+only if ffmpeg reports that it does not recognise the option. Apart from that
+retry, either media tool returning an error or writing to standard error stops
+the review. The refusal includes the first error line when available.
 
 The tool publishes `pairs.json` last. Without `--force` it uses a hard link so it cannot overwrite boxes
 saved during the run. Use a local drive that supports hard links.
@@ -78,7 +88,7 @@ column when available and uses nearby pair and box labels to help locate the err
 
 After reading the file, the tool checks the film and every picture against the recorded SHA-256
 checksums before judging any boxes. A missing or changed source stops the whole check with exit 2.
-It decodes the requested frames again with the same display rules as `sheet`. It ignores saved
+It reads pictures and decodes the requested frames again with the same rules as `sheet`. It ignores saved
 frame PNGs. Before publishing, it checks the sources and the marked file again.
 
 ### Reading the results
@@ -91,13 +101,22 @@ frame PNGs. Before publishing, it checks the sources and the marked file again.
   that is invalid, tiny, plain or noisy. A pair with no boxes counts as uncertain.
   Read the individual results even on exit 1.
 
+Both commands escape characters the console cannot show. An unexpected exception during
+the command gives one error line and exit 2, even if the files have already been written.
+
 The terminal and both reports give a separate whole picture result for each pair. If too
 few boxes gave no warning or their centres are too close together, the result says the
 whole picture was not checked for turning or size. Skipping this check leaves the box
 results to decide the exit.
 
-The tool replaces `report.json` and `report.png` beside the marked file. JSON gives the kind,
-the exit for the review, each pair and each box, and box measurements beside their limits.
+The tool writes `report.json` and `report.png` beside the marked file and prints the PNG path.
+It recognises earlier reports by the fields and checksums in `report.json`. If `report.png`
+exists, its checksum must match that report. The marked file can change between runs.
+If the tool cannot identify the existing files, it refuses to replace them. Move them to
+another folder before trying again.
+
+JSON gives the kind, the exit for the review, each pair and each box, and box
+measurements beside their limits.
 It includes checksums of the marked file and report PNG.
 Each pair's `whole_picture` gives `checked`, `exit` (null if skipped), `message`, the number
 of distinct eligible centres (`centres`) and the number of eligible boxes at the shift limit
@@ -107,12 +126,16 @@ The PNG shows the frame on the left and
 picture on the right. Numbers identify the boxes. Red marks show unmatched outline points and,
 in finished mode, local light or colour differences. The marks stay inside the boxes. The text
 gives the result even when a measure could not locate a particular difference.
+If only one side has too little detail, the message names that side and asks whether
+something is missing. The box still gets exit 2. When the finished comparison calls
+one side softer, it names the side with weaker edges after the brightness adjustment.
 
 A refusal before publication leaves any previous reports in place. Those reports belong to the
 earlier run. Both commands use the same `.sheet-writing` lock. During replacement the old JSON
 moves aside first and the new JSON appears last. If interrupted, wait until the writer has stopped,
-save the lock folder outside the review as described for `sheet` and run again. The folder can hold
+then save the lock folder outside the review as described for `sheet`. The folder can hold
 private frames and the previous reports as `report.json.old` and `report.png.old`.
+If `report.png` is left without `report.json`, move that PNG aside too before running again.
 
 ### How the numbers work
 

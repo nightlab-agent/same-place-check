@@ -2,8 +2,10 @@ import hashlib
 import json
 import os
 import shutil
+import struct
 import subprocess
 from fractions import Fraction
+from math import cos, radians, sin
 from pathlib import Path
 
 import pytest
@@ -30,15 +32,36 @@ def numbered_film(path, kind="normal", numbers=range(30), pix_fmt="yuv420p"):
         "offset": ["-output_ts_offset", "5"],
         "wide": ["-vf", "setsar=3/2"],
     }
-    subprocess.run(
-        [
-            "ffmpeg", "-v", "error", "-f", "rawvideo", "-pix_fmt", "rgb24",
-            "-s", "192x96", "-r", "25", "-i", "-", "-c:v", "libx264",
-            "-pix_fmt", pix_fmt, "-vsync", "0", *options[kind], str(path.absolute()),
-        ],
-        input=b"".join(frames),
-        check=True,
-    )
+
+    def encode(option, value):
+        return subprocess.run(
+            [
+                "ffmpeg", "-v", "error", "-f", "rawvideo", "-pix_fmt", "rgb24",
+                "-s", "192x96", "-r", "25", "-i", "-", "-c:v", "libx264",
+                "-pix_fmt", pix_fmt, option, value, *options[kind], str(path.absolute()),
+            ],
+            input=b"".join(frames), stderr=subprocess.PIPE,
+        )
+
+    result = encode("-fps_mode", "passthrough")
+    if result.returncode and result.stderr.startswith(b"Unrecognized option 'fps_mode'."):
+        result = encode("-vsync", "0")
+    result.check_returncode()
+
+
+def rotated_film(angle, output):
+    # Older ffmpeg lacks -display_rotation. Set the display matrix in the
+    # single MP4 track header, just before its final width and height.
+    film = bytearray(Path("guide.mp4").read_bytes())
+    header = film.index(b"tkhd") - 4
+    length, = struct.unpack_from(">I", film, header)
+    offset = header + length - 8 - 36
+    unit = 1 << 16
+    a, b = round(unit * cos(radians(angle))), round(unit * sin(radians(angle)))
+    identity = (unit, 0, 0, 0, unit, 0, 0, 0, 1 << 30)
+    assert struct.unpack_from(">9i", film, offset) == identity
+    struct.pack_into(">9i", film, offset, a, -b, 0, b, a, 0, 0, 0, 1 << 30)
+    Path(output).write_bytes(film)
 
 
 def read_bits(path):
@@ -71,10 +94,10 @@ def test_exact_frame(kind):
     numbered_film(Path("guide.mp4"), kind)
     Image.new("RGB", (192, 96), "white").save("run.png")
     frames = json.loads(subprocess.check_output([
-        "ffprobe", "-v", "error", "-show_entries", "frame=pts,pict_type",
+        "ffprobe", "-v", "error", "-show_entries", "frame=best_effort_timestamp,pict_type",
         "-of", "json", "guide.mp4",
     ]))["frames"]
-    pts = [frame["pts"] for frame in frames]
+    pts = [frame["best_effort_timestamp"] for frame in frames]
     if kind == "b":
         assert any(frame["pict_type"] == "B" for frame in frames)
     elif kind == "variable":
@@ -157,10 +180,7 @@ def test_aspect_boundary(inputs, capsys):
 
 
 def test_rotation(inputs):
-    subprocess.run([
-        "ffmpeg", "-v", "error", "-display_rotation", "90", "-i", "guide.mp4",
-        "-c", "copy", "turned.mp4",
-    ], check=True)
+    rotated_film(90, "turned.mp4")
     Image.new("RGB", (96, 192)).save("tall.png")
     assert main(["sheet", "turned.mp4", "1=tall.png", "-o", "review"]) == 0
     with Image.open("review/frame-1.png") as image:
@@ -193,7 +213,8 @@ def test_rerun(inputs, capsys):
     data["pairs"][0]["still"].append({"name": "floor", "box": [0, 0.8, 1, 1]})
     starter.write_text(json.dumps(data), encoding="utf-8")
     before = {f.name: f.read_bytes() for f in out.iterdir()}
-    assert "pairs.json" in refuse(capsys, "guide.mp4", "3=run.png")
+    error = refuse(capsys, "guide.mp4", "3=run.png")
+    assert "pairs.json" in error and "--force deletes" in error and "boxes" in error
     assert "missing.png" in refuse(capsys, "guide.mp4", "3=missing.png", "--force")
     assert {f.name: f.read_bytes() for f in out.iterdir()} == before
     assert main(["sheet", "guide.mp4", "3=run.png", "-o", "review", "--force"]) == 0
@@ -214,10 +235,7 @@ def test_missing_tool(inputs, monkeypatch, capsys, missing):
 
 
 def test_unreliable_rotation(inputs, capsys):
-    subprocess.run([
-        "ffmpeg", "-v", "error", "-display_rotation", "15", "-i", "guide.mp4",
-        "-c", "copy", "tilt.mp4",
-    ], check=True)
+    rotated_film(15, "tilt.mp4")
     assert "tilt.mp4" in refuse(capsys, "tilt.mp4", "1=run.png")
     assert not Path("review").exists()
 
@@ -385,3 +403,141 @@ def test_without_media_tools(inputs, monkeypatch, capsys):
     error = refuse(capsys, "guide.mp4", "22=run.png")
     assert "ffmpeg" in error and "ffprobe" in error
     assert not Path("review").exists()
+
+
+@pytest.mark.skipif(os.name == "nt", reason="The PATH stand-in uses a shebang")
+@pytest.mark.parametrize(("response", "expected"), [
+    ("modern", ["-fps_mode passthrough"]),
+    ("legacy", ["-fps_mode passthrough", "-vsync 0"]),
+    ("decode error", ["-fps_mode passthrough"]),
+])
+def test_ffmpeg_sync_options(inputs, monkeypatch, tmp_path, response, expected):
+    # One selected frame needs no sync option on the host running the test.
+    real = shutil.which("ffmpeg")
+    log = tmp_path / "calls"
+    fake = tmp_path / "ffmpeg"
+    fake.write_text(f"""#!/usr/bin/env python3
+import os, sys
+args = sys.argv[1:]
+index = args.index("-fps_mode" if "-fps_mode" in args else "-vsync")
+with open({str(log)!r}, "a", encoding="utf-8") as calls:
+    print(*args[index:index + 2], file=calls)
+if {response!r} == "legacy" and "-fps_mode" in args:
+    print("Unrecognized option 'fps_mode'.", file=sys.stderr)
+    sys.exit("Error splitting the argument list: Option not found")
+if {response!r} == "modern" and "-vsync" in args:
+    sys.exit("Unrecognized option 'vsync'.")
+if {response!r} == "decode error":
+    sys.exit("Cannot decode with fps_mode passthrough")
+del args[index:index + 2]
+os.execv({real!r}, ["ffmpeg", *args])
+""", encoding="utf-8")
+    fake.chmod(0o755)
+    monkeypatch.setenv("PATH", str(tmp_path), prepend=os.pathsep)
+    code = main(["sheet", "guide.mp4", "22=run.png", "-o", "review"])
+    assert code == (2 if response == "decode error" else 0)
+    assert log.read_text(encoding="utf-8").splitlines() == expected
+    if code == 0:
+        assert read_bits(Path("review/frame-22.png")) == 22
+
+
+@pytest.mark.skipif(os.name == "nt", reason="Unix byte filenames")
+def test_non_utf8_picture_name(inputs, capsys):
+    name = os.fsdecode(b"bad-\xff.png")
+    Path("run.png").rename(name)
+    error = refuse(capsys, "guide.mp4", f"2={name}")
+    assert "UTF-8" in error and "bad-" in error
+    assert not Path("review").exists()
+
+
+def test_unexpected_error(monkeypatch, capsys):
+    def fail(*args):
+        raise RuntimeError("unexpected\nproblem")
+
+    monkeypatch.setattr("same_place_check.cli.make_sheet", fail)
+    error = refuse(capsys, "guide.mp4", "2=run.png")
+    assert "unexpected" in error.lower() and "Traceback" not in error
+
+
+@pytest.mark.parametrize("mode", ["RGBA", "LA", "P", "RGB"])
+@pytest.mark.parametrize("transparent", [True, False])
+def test_picture_transparency(inputs, capsys, mode, transparent):
+    image = Image.new(mode, (192, 96), "white")
+    if mode == "P":
+        image.info["transparency"] = 0
+        image.paste(0 if transparent else 1, (0, 0, 192, 96))
+    elif mode == "RGB":
+        image.info["transparency"] = (255, 255, 255) if transparent else (0, 0, 0)
+    elif transparent:
+        image.putpixel((1, 1), (*image.getpixel((1, 1))[:-1], 254))
+    image.save("ref.png")
+    if transparent:
+        error = refuse(capsys, "guide.mp4", "1=ref.png")
+        assert "ref.png" in error and "transparent" in error and "background" in error
+        assert not Path("review").exists()
+    else:
+        assert main(["sheet", "guide.mp4", "1=ref.png", "-o", "review"]) == 0
+
+
+@pytest.mark.parametrize("mode", ["L", "I;16"])
+def test_grey_picture(inputs, capsys, mode):
+    image = Image.new(mode, (192, 96), 64 if mode == "L" else 16384)
+    image.save("grey.png")
+    if mode == "L":
+        assert main(["sheet", "guide.mp4", "1=grey.png", "-o", "review"]) == 0
+    else:
+        error = refuse(capsys, "guide.mp4", "1=grey.png")
+        assert "grey.png" in error and "16-bit" in error and "8-bit" in error
+        assert not Path("review").exists()
+
+
+@pytest.mark.parametrize("tool", ["ffmpeg", "ffprobe"])
+@pytest.mark.parametrize("code", [0, 1])
+def test_first_decode_error(inputs, capsys, monkeypatch, tool, code):
+    run = subprocess.run
+
+    def noisy(command, **kwargs):
+        result = run(command, **kwargs)
+        if command[0] == tool:
+            result.stderr = b"Broken frame \xff\r\nMore errors\n"
+            result.returncode = code
+        return result
+
+    monkeypatch.setattr(subprocess, "run", noisy)
+    error = refuse(capsys, "guide.mp4", "22=run.png")
+    assert "guide.mp4" in error and tool in error
+    assert "Broken frame" in error and "More errors" not in error
+    assert not Path("review").exists()
+
+
+def test_help_shows_a_box(capsys):
+    assert main(["--help"]) == 0
+    help_text = capsys.readouterr().out
+    assert '{"name": "window", "box": [0.52, 0.10, 0.92, 0.58]}' in help_text
+    assert "left, top, right, bottom" in help_text
+    assert "not width and height" in help_text
+
+
+def test_sheet_next_step_and_force_warning(inputs, capsys):
+    assert main(["sheet", "guide.mp4", "1=run.png", "-o", "out"]) == 0
+    output = capsys.readouterr().out
+    assert f"Wrote {Path('out/sheet.png')}" in output
+    assert f"put boxes in {Path('out/pairs.json')}" in output
+    assert main(["sheet", "guide.mp4", "1=run.png", "-o", "out"]) == 2
+    assert "--force deletes" in capsys.readouterr().err
+
+
+@pytest.mark.parametrize(("mode", "sample_format"), [
+    ("I;16", 1), ("I;16B", 1), ("I;16", 2),
+])
+def test_grey_tiff(inputs, capsys, mode, sample_format):
+    # TIFF SampleFormat 2 stores signed integers.
+    Image.new(mode, (192, 96), 16384).save("grey.tif", tiffinfo={339: sample_format})
+    error = refuse(capsys, "guide.mp4", "1=grey.tif")
+    assert "grey.tif" in error and "16-bit" in error
+
+
+def test_grey_pgm(inputs, capsys):
+    Path("grey.pgm").write_bytes(b"P5\n192 96\n65535\n" + b"\x80\x00" * (192 * 96))
+    error = refuse(capsys, "guide.mp4", "1=grey.pgm")
+    assert "grey.pgm" in error and "16-bit" in error

@@ -1,6 +1,8 @@
+import hashlib
 import json
 import os
 import subprocess
+import sys
 from pathlib import Path
 
 import numpy as np
@@ -81,14 +83,18 @@ def test_same_place_ignores_saved_frame():
         assert 0 < box[metric]["low"] < box[metric]["high"] <= 1
 
 
-def test_shift_light_and_softness():
+@pytest.mark.parametrize("softer", ["film", "picture"])
+def test_shift_light_and_softness(softer):
     other = ImageEnhance.Brightness(scene()).enhance(1.2)
     other = ImageChops.offset(other, 10, -10).filter(ImageFilter.GaussianBlur(2))
-    review(other, scene())
+    if softer == "film":
+        review(other, scene())
+    else:
+        review(scene(), other)
     box, = check(0)
-    assert box["shift"] == [-5, 5]
+    assert box["shift"] == ([-5, 5] if softer == "film" else [5, -5])
     assert box["outline"]["value"] > box["outline"]["before"]
-    assert "soft" in box["message"].lower()
+    assert f"{softer} looks softer" in box["message"]
 
 
 def test_strong_blur_is_not_other_things():
@@ -116,10 +122,11 @@ def test_named_warning(change, capsys):
         assert wall["exit"] == 0
     if change == "colour":
         assert "colour" in yard["message"].lower()
+        assert "red marks" in yard["message"]
         assert yard["colour"]["value"] >= yard["colour"]["high"]
 
 
-def test_moved_object_is_named_by_its_outlines():
+def test_moved_object_is_named_by_its_outlines(capsys):
     def wall(x):
         image = Image.new("RGB", (640, 360), "#d9c7a3")
         pen = ImageDraw.Draw(image)
@@ -133,6 +140,10 @@ def test_moved_object_is_named_by_its_outlines():
     # The colour differs too, where the window stood. That is not the first thing to say.
     assert window["colour"]["value"] >= window["colour"]["high"]
     assert "outlines" in window["message"]
+    assert "moved" in window["message"] and "red marks" in window["message"]
+    output = capsys.readouterr()
+    assert window["message"] in output.err
+    assert f"Report: {PNG}" in output.out
 
 
 def test_repeated_posts_cannot_hide_changed_sign():
@@ -141,6 +152,7 @@ def test_repeated_posts_cannot_hide_changed_sign():
     assert box["shift"] == [-5, 0]
     assert box["outline"]["value"] > 0.95
     assert box["light"]["value"] >= box["light"]["high"]
+    assert "light" in box["message"] and "red marks" in box["message"]
 
 
 def test_flat_plan_ignores_additions_but_says_so(capsys):
@@ -156,6 +168,7 @@ def test_flat_plan_wrong_place():
     review(scene(False), ImageOps.mirror(scene(False)))
     box, = check(1, "flat")
     assert box["film_in_picture"]["value"] <= box["film_in_picture"]["low"]
+    assert "plan outlines" in box["message"] and "red marks" in box["message"]
 
 
 @pytest.mark.parametrize("noise", [0, 3, 60])
@@ -494,17 +507,24 @@ def test_flat_missing_object():
     assert close["film_in_picture"]["value"] == pytest.approx(0.782, abs=0.001)
 
 
-def test_flat_missing_object_in_a_clear_gap():
+@pytest.mark.parametrize("empty", ["picture", "film"])
+def test_flat_missing_object_in_a_clear_gap(empty):
     picture = posts(False)
     ImageDraw.Draw(picture).rectangle((570, 240, 690, 440), "#242424")
     film = picture.copy()
     ImageDraw.Draw(film).rectangle((580, 270, 680, 410), "white")
     sign = {"name": "sign", "box": [574 / 1280, 264 / 720, 686 / 1280, 416 / 720]}
-    review(film, picture, [WHOLE, sign])
+    if empty == "picture":
+        review(film, picture, [WHOLE, sign])
+    else:
+        review(picture, film, [WHOLE, sign])
     large, close = check(2, "flat")
     assert large["exit"] == 0 and close["exit"] == 2
-    assert large["film_in_picture"]["value"] == pytest.approx(0.911, abs=0.001)
+    if empty == "picture":
+        assert large["film_in_picture"]["value"] == pytest.approx(0.911, abs=0.001)
     assert "detail" in close["message"].lower()
+    assert f"{empty} is almost empty" in close["message"]
+    assert "missing?" in close["message"]
 
 
 @pytest.mark.parametrize(("dx", "dy", "expected"), [
@@ -556,3 +576,100 @@ def test_whole_picture_priority(step, extra, box_exit, whole_exit):
     pair, = json.loads(REPORT.read_bytes())["pairs"]
     assert pair["whole_picture"]["exit"] == whole_exit
     assert "turned" in pair["whole_picture"]["message"]
+
+
+@pytest.mark.parametrize("encoding", ["utf-8", "cp1252"])
+def test_console_encoding(encoding):
+    name = "окно"
+    review(scene(), scene(), [dict(YARD, name=name), dict(WALL, name=name)])
+    result = subprocess.run(
+        [
+            sys.executable, "-c",
+            "from same_place_check.cli import main; raise SystemExit(main())",
+            "check", str(PAIRS), "--kind", "finished",
+        ],
+        env={**os.environ, "PYTHONIOENCODING": encoding}, capture_output=True,
+    )
+    assert result.returncode == 2
+    assert json.loads(REPORT.read_bytes())["pairs"][0]["still"][0]["name"] == name
+    for stream in (result.stdout, result.stderr):
+        assert name.encode(encoding, "backslashreplace") in stream
+        assert b"Traceback" not in stream
+
+
+@pytest.mark.parametrize(("path", "contents"), [
+    (REPORT, b"not JSON"),
+    (REPORT, b'{"kind": "finished", "pairs": []}'),
+    (PNG, b"another picture"),
+])
+def test_foreign_report(path, contents, capsys):
+    review(scene(), scene())
+    path.write_bytes(contents)
+    assert main(["check", str(PAIRS), "--kind", "finished"]) == 2
+    assert path.name in capsys.readouterr().err
+    assert path.read_bytes() == contents
+    assert not (PNG if path == REPORT else REPORT).exists()
+
+
+def test_replaced_report_png(capsys):
+    review(scene(), scene())
+    check(0)
+    original = REPORT.read_bytes()
+    scene(False).save(PNG)
+    other = PNG.read_bytes()
+    assert main(["check", str(PAIRS), "--kind", "flat"]) == 2
+    assert PNG.name in capsys.readouterr().err
+    assert REPORT.read_bytes() == original and PNG.read_bytes() == other
+
+
+def test_own_report_after_box_edit():
+    review(scene(), scene())
+    check(0)
+    data = json.loads(PAIRS.read_bytes())
+    data["pairs"][0]["still"] = [WALL]
+    PAIRS.write_text(json.dumps(data), encoding="utf-8")
+    box, = check(0, "flat")
+    assert box["name"] == "wall"
+
+
+@pytest.mark.parametrize("problem", ["transparent", "16-bit"])
+def test_picture_in_an_existing_review(problem, capsys):
+    review(scene(), scene())
+    if problem == "transparent":
+        image = scene()
+        image.putalpha(0)
+    else:
+        grey = np.asarray(scene().convert("L"), dtype=np.uint16)
+        image = Image.fromarray(grey * 257)
+    image.save("ref.png")
+    data = json.loads(PAIRS.read_bytes())
+    picture = data["pairs"][0]["picture"]
+    picture["sha256"] = hashlib.sha256(Path("ref.png").read_bytes()).hexdigest()
+    PAIRS.write_text(json.dumps(data), encoding="utf-8")
+    assert main(["check", str(PAIRS), "--kind", "finished"]) == 2
+    error = capsys.readouterr().err
+    assert "ref.png" in error and problem in error
+    assert not REPORT.exists() and not PNG.exists()
+
+
+def test_force_leaves_old_reports_and_says_so(capsys):
+    review(scene(), scene())
+    check(0)
+    old = REPORT.read_bytes(), PNG.read_bytes()
+    capsys.readouterr()
+    assert main(["sheet", "film.mkv", "0=ref.png", "-o", "review", "--force"]) == 0
+    assert (REPORT.read_bytes(), PNG.read_bytes()) == old
+    warning = capsys.readouterr().err
+    assert "report" in warning and "earlier" in warning
+
+
+def test_unrelated_json_with_checksums(capsys):
+    review(scene(), scene())
+    check(0)
+    data = json.loads(REPORT.read_bytes())
+    data["pairs"] = [{"left": "a", "right": "b"}]
+    REPORT.write_text(json.dumps(data), encoding="utf-8")
+    original = REPORT.read_bytes(), PNG.read_bytes()
+    assert main(["check", str(PAIRS), "--kind", "finished"]) == 2
+    assert REPORT.name in capsys.readouterr().err
+    assert (REPORT.read_bytes(), PNG.read_bytes()) == original

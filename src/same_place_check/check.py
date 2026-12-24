@@ -110,6 +110,43 @@ def _boxes(pair: dict) -> list[dict]:
     return boxes
 
 
+def _protect_reports(folder: Path) -> None:
+    manifest = folder / "report.json"
+    png = folder / "report.png"
+    if not manifest.exists():
+        if png.exists():
+            raise Refusal(f"Cannot replace {png} without its report.json.")
+        return
+    if manifest.is_symlink() or not manifest.is_file():
+        raise Refusal(f"Cannot replace {manifest}.")
+
+    # Editing boxes changes pairs_sha256. Only the old PNG must still match.
+    unknown = f"Cannot recognise {manifest} as a same-place-check report."
+    try:
+        _, previous = _read(manifest)
+    except Refusal as error:
+        raise Refusal(unknown) from error
+    if (
+        previous.get("kind") not in ("flat", "finished")
+        or type(previous.get("exit")) is not int
+        or previous.get("exit") not in (0, 1, 2)
+        or not _text(previous.get("note"))
+        or not all(
+            isinstance(previous.get(key), str)
+            and re.fullmatch("[0-9a-f]{64}", previous[key])
+            for key in ("pairs_sha256", "png_sha256")
+        )
+        or not all(
+            isinstance(pair, _Fields) and not pair.repeated
+            and {"frame", "picture", "still", "grid", "exit"} <= pair.keys()
+            for pair in previous["pairs"]
+        )
+    ):
+        raise Refusal(unknown)
+    if png.is_symlink() or (png.exists() and checksum(png) != previous["png_sha256"]):
+        raise Refusal(f"Cannot replace {png} because it does not match {manifest}.")
+
+
 def _run(path: Path, kind: str, stage: Path, lock: Path) -> dict:
     original, data = _read(path)
     film, pictures = _verify(path.parent, data)
@@ -133,6 +170,7 @@ def _run(path: Path, kind: str, stage: Path, lock: Path) -> dict:
         encoding="utf-8",
     )
     _verify(path.parent, data)
+    _protect_reports(path.parent)
     if path.read_bytes() != original:
         raise Refusal(f"{path} changed during the check.")
     publish(stage, lock, ["report.json", "report.png"], [path, film, *pictures], True)

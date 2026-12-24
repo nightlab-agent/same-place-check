@@ -18,18 +18,34 @@ class Film:
 
 
 def _run(tool: str, film: Path, args: list[str], cwd: Path | None = None) -> bytes:
-    try:
-        result = subprocess.run(
-            [tool, "-v", "error", "-protocol_whitelist", "file", *args],
+    def run(*options):
+        # Output options belong immediately before ffmpeg's output filename.
+        command = [
+            tool, "-v", "error", "-protocol_whitelist", "file",
+            *args[:-1], *options, args[-1],
+        ]
+        return subprocess.run(
+            command,
             stdin=subprocess.DEVNULL, capture_output=True, cwd=cwd,
         )
+
+    try:
+        if tool == "ffmpeg":
+            result = run("-fps_mode", "passthrough")
+            unknown = b"Unrecognized option 'fps_mode'."
+            if result.returncode and result.stderr.startswith(unknown):
+                result = run("-vsync", "0")
+        else:
+            result = run()
     except OSError as error:
         raise Refusal(
             f"To read {film}, check that ffmpeg and ffprobe can run on PATH "
             f"({tool} failed to start)."
         ) from error
     if result.returncode or result.stderr:
-        raise Refusal(f"Cannot decode {film} with {tool}.")
+        diagnostic = result.stderr.decode("utf-8", errors="backslashreplace").strip()
+        reason = f" ({diagnostic.splitlines()[0]})" if diagnostic else ""
+        raise Refusal(f"Cannot decode {film} with {tool}{reason}.")
     return result.stdout
 
 
@@ -113,7 +129,7 @@ def extract(path: Path, numbers: list[int], stage: Path) -> Film:
         "-nostdin", "-xerror", "-noautorotate", "-reinit_filter", "0",
         "-i", str(path.absolute()),
         "-map", "0:V:0", "-vf", ",".join([f"select={select}", *filters]),
-        "-vsync", "0", "-pix_fmt", "rgb24", "-start_number", "0", "%d.png",
+        "-pix_fmt", "rgb24", "-start_number", "0", "%d.png",
     ], cwd=stage)
     if (stage / f"{len(numbers)}.png").exists():
         raise Refusal(f"Cannot count the selected frames of {path} reliably.")

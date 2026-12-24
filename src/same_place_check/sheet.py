@@ -43,6 +43,10 @@ def _source(path: Path, folder: Path) -> dict[str, str]:
         raise Refusal(f"Cannot read file {path}.") from error
     except ValueError as error:
         raise Refusal(f"Keep {path} and {folder} on the same drive.") from error
+    try:
+        relative.as_posix().encode("utf-8")
+    except UnicodeEncodeError as error:
+        raise Refusal(f"Rename {path} so its path can be saved as UTF-8.") from error
     return {"path": relative.as_posix(), "sha256": checksum(path)}
 
 
@@ -51,7 +55,10 @@ def _protect(folder: Path, names: list[str], sources: list[Path], force: bool) -
         target = folder / name
         if target.is_symlink() or target.exists():
             if not force:
-                raise Refusal(f"Use --force to replace the existing {target}.")
+                raise Refusal(
+                    f"{target} exists. Replacing it with --force deletes "
+                    "any boxes in pairs.json."
+                )
             if target.is_symlink() or not target.is_file():
                 raise Refusal(f"Only a regular file can be replaced at {target}.")
             if any(source.exists() and source.samefile(target) for source in sources):

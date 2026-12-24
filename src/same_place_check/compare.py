@@ -167,13 +167,13 @@ def _band(limits: tuple[float, float]) -> dict:
     return {"low": limits[0], "high": limits[1]}
 
 
-def _verdict(metrics: dict, flat: bool) -> tuple[int, str]:
+def _verdict(metrics: dict, flat: bool, softer: str = "One side") -> tuple[int, str]:
     forward = metrics["film_in_picture"]["value"]
     if flat:
         if forward is None:
             return 2, "Too few distinct outlines to judge."
         if forward <= FLAT[0]:
-            return 1, "Look for other things where the plan outlines disagree."
+            return 1, "The plan outlines differ here. Look at the red marks."
         if forward >= FLAT[1]:
             return 0, "No warning for the plan outlines."
         return 2, "The plan outlines are too close to call."
@@ -182,7 +182,9 @@ def _verdict(metrics: dict, flat: bool) -> tuple[int, str]:
     if None in scores:
         return 2, "Too few distinct outlines to judge."
     outline, forward, reverse = scores
-    uncertain = 2, "Softer, or something is different: look here yourself."
+    uncertain = 2, "It is hard to tell softness from a change here. Check by eye."
+    if metrics["sharpness"]["value"] <= SOFT:
+        uncertain = 2, f"{softer} looks softer here. Check by eye for other changes."
     # Heavy blur alone can change even the light in a patch between posts.
     # Don't let that overrule conflicting evidence about the outlines.
     if (
@@ -193,18 +195,18 @@ def _verdict(metrics: dict, flat: bool) -> tuple[int, str]:
         return uncertain
     # A thing that moved also changes the colour where it stood. Name the outlines first.
     if outline <= OUTLINE[0] and max(forward, reverse) <= FINISHED[0]:
-        return 1, "Look for other things where the outlines disagree."
+        return 1, "The outlines differ. Something may have moved. Look at the red marks."
     if metrics["colour"]["value"] >= COLOUR[1]:
-        return 1, "Look for other things where the colour differs."
+        return 1, "The colour differs here. Look at the red marks."
     if metrics["light"]["value"] >= LIGHT[1]:
-        return 1, "Look for other things where the light differs."
+        return 1, "The light differs here. Look at the red marks."
     if (
         outline >= OUTLINE[1] and min(forward, reverse) >= FINISHED[1]
         and metrics["colour"]["value"] < COLOUR[0]
         and metrics["light"]["value"] < LIGHT[0]
     ):
         if metrics["sharpness"]["value"] <= SOFT:
-            return 0, "Softer, but the same things in the same places by these measures."
+            return 0, f"{softer} looks softer here. No warning."
         return 0, "No warning."
     return uncertain
 
@@ -225,7 +227,14 @@ def compare(
         min(a.detail, b.detail) < MIN_DETAIL
         or min(a.retention, b.retention) < MIN_RETENTION
     ):
-        return {**metrics, "exit": 2, "message": "Too little reliable detail."}, *masks
+        message = "Too little reliable detail."
+        if (a.detail < MIN_DETAIL) != (b.detail < MIN_DETAIL):
+            side = "film" if a.detail < MIN_DETAIL else "picture"
+            message = (
+                f"The {side} is almost empty here. Too little detail to judge. "
+                "Is something missing?"
+            )
+        return {**metrics, "exit": 2, "message": message}, *masks
 
     shift = None
     if not flat:
@@ -240,6 +249,7 @@ def compare(
     metrics["shift_limit"] = PLAN_SHIFT if flat else MAX_SHIFT
     metrics["film_in_picture"] = {**match, **_band(FLAT if flat else FINISHED)}
     left, right = _overlap(shift)
+    softer = ""
     if not flat:
         dx, dy = shift
         _, extra, reverse = _matches(b, a, (-dx, -dy))
@@ -249,6 +259,7 @@ def compare(
         metrics["colour"] = {"value": float(colour.max()), **_band(COLOUR)}
         metrics["exposure"] = {"gain": gain, "maximum_factor": MAX_GAIN}
         contrast = (a.contrast * gain, b.contrast)
+        softer = "The film" if contrast[0] < contrast[1] else "The picture"
         metrics["sharpness"] = {
             "value": min(contrast) / max(contrast),
             "minimum": MIN_SHARPNESS, "soft": SOFT,
@@ -256,5 +267,5 @@ def compare(
         missing |= extra | (light >= LIGHT[0]) | (colour >= COLOUR[0])
     masks[0][left] = missing
     masks[1][right] = missing
-    metrics["exit"], metrics["message"] = _verdict(metrics, flat)
+    metrics["exit"], metrics["message"] = _verdict(metrics, flat, softer)
     return metrics, *masks

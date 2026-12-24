@@ -11,9 +11,12 @@ HELP = """Usage: same-place-check sheet FILM FRAME=PICTURE ... -o FOLDER [--forc
 Count from frame 0 in display order. Try this with your own files.
   same-place-check sheet guide.mp4 22=run.png 56=brake.png -o review
 
-Read the grid from the top left. Enter boxes as fractions from 0 to 1 in
-pairs.json. Move the sources with the review to keep relative paths intact.
---force replaces the sheet, requested frames and pairs.json, including your boxes.
+Read the grid from the top left. Add boxes to each still list in pairs.json.
+Use left, top, right, bottom from 0 to 1, not width and height.
+  {"name": "window", "box": [0.52, 0.10, 0.92, 0.58]}
+Move the sources with the review to keep relative paths intact.
+--force deletes your boxes and replaces pairs.json, the sheet and requested
+frames. Earlier reports stay in place until you run check again.
 
   same-place-check check review/pairs.json --kind finished
 
@@ -22,8 +25,9 @@ only the plan outlines matter. Anything the picture adds is not checked in flat 
 Mark small boxes around important details. Checking for a turn or change of size
 needs at least three widely spaced boxes with no warning. If skipped, that check
 does not change the exit.
-Check replaces report.json and report.png beside pairs.json. Exit 0 means
-no warning, 1 means look here, 2 means the comparison is uncertain or unavailable.
+Check writes report.json and report.png beside pairs.json. It replaces only
+reports it recognises. Exit 0 means no warning, 1 means look here, 2 means
+the comparison is uncertain or unavailable.
 """
 
 
@@ -62,7 +66,15 @@ def _sheet(args: list[str]) -> None:
         if index in pictures:
             raise Refusal(f"Frame {index} was given twice.")
         pictures[index] = Path(name)
-    make_sheet(Path(positional[0]), pictures, Path(output), force)
+    folder = Path(output)
+    make_sheet(Path(positional[0]), pictures, folder, force)
+    print(f"Wrote {folder / 'sheet.png'}. Next, put boxes in {folder / 'pairs.json'}.")
+    if (folder / "report.json").exists() or (folder / "report.png").exists():
+        print(
+            f"The earlier report files in {folder} are unchanged. "
+            "Run check again after marking the boxes.",
+            file=sys.stderr,
+        )
 
 
 def _check(args: list[str]) -> int:
@@ -72,7 +84,8 @@ def _check(args: list[str]) -> int:
         args = [args[2], *args[:2]]
     if len(args) != 3 or args[1] != "--kind" or args[2] not in ("finished", "flat"):
         raise Refusal("Give a pairs.json file and choose --kind finished or --kind flat.")
-    report = check(Path(args[0]), args[2])
+    path = Path(args[0])
+    report = check(path, args[2])
     if report["kind"] == "flat":
         print(report["note"])
     for number, pair in enumerate(report["pairs"], 1):
@@ -86,15 +99,22 @@ def _check(args: list[str]) -> int:
             stream = sys.stderr if box["exit"] else sys.stdout
             name = box["name"]
             print(f'{label}, box {index} {name!r} - {box["message"]}', file=stream)
+    print(f"Report: {path.parent / 'report.png'}")
     return report["exit"]
 
 
 def main(argv: list[str] | None = None) -> int:
-    args = sys.argv[1:] if argv is None else argv
-    if args and args[-1] in ("--help", "-h") and args[:-1] in ([], ["sheet"], ["check"]):
-        print(HELP, end="")
-        return 0
     try:
+        for stream in (sys.stdout, sys.stderr):
+            if hasattr(stream, "reconfigure"):
+                stream.reconfigure(errors="backslashreplace")
+        args = sys.argv[1:] if argv is None else argv
+        if (
+            args and args[-1] in ("--help", "-h")
+            and args[:-1] in ([], ["sheet"], ["check"])
+        ):
+            print(HELP, end="")
+            return 0
         if args and args[0] == "check":
             return _check(args[1:])
         if not args or args[0] != "sheet":
@@ -102,5 +122,9 @@ def main(argv: list[str] | None = None) -> int:
         _sheet(args[1:])
     except Refusal as error:
         print(" ".join(str(error).splitlines()), file=sys.stderr)
+        return 2
+    except Exception as error:
+        # Exit 1 is reserved for a comparison warning.
+        print(f"Unexpected error ({type(error).__name__}).", file=sys.stderr)
         return 2
     return 0

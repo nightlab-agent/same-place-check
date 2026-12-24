@@ -30,7 +30,26 @@ def heading_font():
 def read_picture(path: Path) -> Image.Image:
     try:
         with Image.open(path) as source:
-            return ImageOps.exif_transpose(source).convert("RGB")
+            # Mode I covers grey PGM, signed TIFF and older Pillow's grey PNGs.
+            if source.mode.startswith("I;16") or (
+                source.mode == "I" and (
+                    source.format in ("PNG", "PPM")
+                    or (source.format == "TIFF" and source.tag_v2.get(258) == (16,))
+                )
+            ):
+                raise Refusal(f"Save the 16-bit grey picture {path} as an 8-bit picture.")
+            image = ImageOps.exif_transpose(source)
+            # A palette can have transparent entries that no pixel uses.
+            if (
+                image.mode in ("P", "PA", "LA", "RGBA", "RGBa", "La")
+                or "transparency" in image.info
+            ):
+                image = image.convert("RGBA")
+                if image.getchannel("A").getextrema()[0] < 255:
+                    raise Refusal(
+                        f"{path} has transparent pixels, so save it on a solid background."
+                    )
+            return image.convert("RGB")
     except (OSError, ValueError, SyntaxError, Image.DecompressionBombError) as error:
         raise Refusal(f"Cannot read picture {path}.") from error
 
