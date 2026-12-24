@@ -35,6 +35,7 @@ It refuses the following inputs.
 - a picture with transparent or partly transparent pixels. Save it on the background
   you want to compare. A fully opaque picture with an alpha channel is fine;
 - a 16-bit grey picture. Convert it to 8-bit grey or RGB first;
+- a playlist that only names other files (HLS, DASH or an ffmpeg concat list);
 - a frame the film does not have (the message gives the last one it has);
 - a frame number that is negative, not a whole number, or given twice;
 - a picture whose shape differs from the film's by more than one percent (it never stretches or crops);

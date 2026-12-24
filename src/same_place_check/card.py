@@ -96,7 +96,11 @@ def _preview(path: Path, stage: Path) -> tuple[dict, str]:
         # must not get a second chance through the video decoder.
         try:
             with Image.open(path) as source:
-                picture = not getattr(source, "is_animated", False)
+                # A phone's .jpg can hold a second picture (MPO). That, or a
+                # second page (TIFF), does not make it a film.
+                picture = source.format in ("MPO", "TIFF") or not getattr(
+                    source, "is_animated", False
+                )
         except UnidentifiedImageError:
             picture = False
         if picture:
@@ -160,7 +164,7 @@ def _comparison(order: dict, base: Path, folder: Path, inputs: list[dict]) -> di
         item["sha256"]: Path(item["path"]).name
         for item in inputs if item["kind"] == "picture"
     }
-    if not films or not pictures:
+    if (not films or not pictures) and not order.keys() & {"check", "not_compared"}:
         return {"exit": None, "applicable": False, "message": "No film and picture pair."}
     missing = {"exit": None, "message": "Not compared here. No matching check."}
     if "not_compared" in order:

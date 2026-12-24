@@ -77,13 +77,16 @@ def _probe(path: Path) -> tuple[Film, list[str]]:
     raw = _run("ffprobe", path, [
         "-select_streams", "V:0", "-show_streams", "-show_frames",
         "-show_entries",
-        "stream=width,height,sample_aspect_ratio,pix_fmt,avg_frame_rate:"
+        "format=format_name:stream=width,height,sample_aspect_ratio,pix_fmt,avg_frame_rate:"
         "stream_side_data=displaymatrix:stream_tags=rotate:"
         "frame=width,height,sample_aspect_ratio,pix_fmt:frame_side_data=displaymatrix",
         "-of", "json", str(path.absolute()),
     ])
     try:
         probe = json.loads(raw)
+        # A playlist names other files, and no checksum here would cover them.
+        if {"hls", "dash", "concat"} & set(probe["format"]["format_name"].split(",")):
+            raise Refusal(f"{path} is a playlist. Give the film file itself.")
         stream = probe["streams"][0]
         frames = probe["frames"]
         if not frames:

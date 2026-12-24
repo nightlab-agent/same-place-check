@@ -1,6 +1,7 @@
 """An offline page for the person deciding whether to order one clip."""
 
 import json
+import unicodedata
 from base64 import b64encode
 from html import escape
 from io import BytesIO
@@ -53,8 +54,23 @@ def _literal(text: str) -> str:
     return escape(text).replace("\r", "&#13;")
 
 
+# Letters and symbols with no ink of their own, beyond the categories below.
+_BLANK = "\u034f\u115f\u1160\u17b4\u17b5\u2800\u3164\uffa0"
+
+
+def spelled(text: str) -> str:
+    """Spell out what a reader cannot see, or what turns text around."""
+    return "".join(
+        json.dumps(char)[1:-1]
+        if char in _BLANK or char not in " \n" and unicodedata.category(char)
+        in ("Cc", "Cf", "Cn", "Co", "Zl", "Zp", "Zs")
+        else char
+        for char in text
+    )
+
+
 def _text(text: str) -> str:
-    return f"<bdi>{_literal(text)}</bdi>"
+    return f"<bdi>{_literal(spelled(text))}</bdi>"
 
 
 def _check(check: dict) -> str:
@@ -95,6 +111,8 @@ def _check(check: dict) -> str:
 
 def render(card: dict, prompt: str, previews: list[str]) -> str:
     settings = json.dumps(card["settings"], ensure_ascii=False, indent=2)
+    # Open the ASCII spelling at once if the text holds something unseen.
+    unseen = " open" if spelled(prompt) != prompt else ""
     parts = [
         _HEAD, f'<h1>{_text(card["name"])}</h1>',
         f'<p>{_text(card["service"])}</p>',
@@ -104,7 +122,7 @@ def render(card: dict, prompt: str, previews: list[str]) -> str:
     if card["open"]:
         parts.append("<h2>Still open</h2>")
         parts.extend(f"<p>{_text(point)}</p>" for point in card["open"])
-    parts.append(f"<h2>Settings</h2><pre>{_literal(settings)}</pre><h2>Inputs</h2>")
+    parts.append(f"<h2>Settings</h2><pre>{_literal(spelled(settings))}</pre><h2>Inputs</h2>")
     for item, preview in zip(card["inputs"], previews, strict=True):
         name = Path(item["path"]).name
         description = f'{item["width"]} × {item["height"]}'
@@ -121,7 +139,7 @@ def render(card: dict, prompt: str, previews: list[str]) -> str:
         '<p>Do not agree if any text is unclear. For missing symbols, boxes or '
         'invisible characters, check the escaped spelling or use another device.</p>',
         f'<div id="prompt" dir="auto">{_literal(prompt)}</div>',
-        '<details><summary>Exact prompt in ASCII (JSON escapes)</summary>',
+        f'<details{unseen}><summary>Exact prompt in ASCII (JSON escapes)</summary>',
         f'<pre>{escape(json.dumps(prompt))}</pre></details>',
         '<h2>Before you reply</h2>',
         '<p>Watch the original film if there is one. These previews show stills only.</p>',

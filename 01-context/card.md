@@ -31,7 +31,8 @@ a JSON number can keep on a round trip through Python's float.
 
 Give at least one input and a job in words for each. The tool uses the
 [picture and film readers](spec.md) to make previews. A still picture must be opaque.
-It shows frame 0 for a film, including an animation it reads as a film. The inputs need
+It shows frame 0 for a film, including an animation it reads as a film.
+A photo file that holds a second picture, as some phones save them, counts as a picture. The inputs need
 not have the same shape. Watch the original film and inspect the full pictures too.
 
 `prompt` names a nonempty text file without NUL characters. The optional `open` list
@@ -44,6 +45,8 @@ stop the command.
 
 Use a new folder on a local drive that supports hard links. The command writes
 `card.html` and publishes `card.json` last. It refuses to replace a card or its receipts.
+Everywhere but in the prompt, the page spells out characters a reader cannot see and those
+that turn text around, like `\u202e`. If the prompt holds one, its ASCII spelling is already open.
 The page works offline. It contains the order text, file names and small previews.
 The JSON records the settings, the quoted price, the jobs, and SHA-256 checksums of
 the order, prompt, media, page and any report and marked file it used.
