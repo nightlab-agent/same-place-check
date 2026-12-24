@@ -259,3 +259,46 @@ def test_corrupt_check_code(order):
     data, page = make(dict(order, check=str(REPORT)))
     assert data["check"]["exit"] is None
     assert "no warning" not in page.lower()
+
+
+@pytest.mark.parametrize("existing", [False, True])
+def test_refused_card_folder(order, existing, capsys):
+    folder = Path("cards/clip")
+    if existing:
+        folder.mkdir(parents=True)
+    write(dict(order, price=""))
+    assert main(["card", "order.json", "-o", str(folder)]) == 2
+    assert "price" in capsys.readouterr().err
+    assert folder.is_dir() == existing
+    assert folder.parent.is_dir() == existing
+
+
+def test_refused_card_keeps_late_folder(order, monkeypatch):
+    folder = Path("card")
+    write(dict(order, price=""))
+    mkdir = Path.mkdir
+
+    def race(path, *args, **kwargs):
+        if path == folder and not path.exists():
+            mkdir(path)
+        mkdir(path, *args, **kwargs)
+
+    monkeypatch.setattr(Path, "mkdir", race)
+    assert main(["card", "order.json", "-o", str(folder)]) == 2
+    assert folder.is_dir()
+
+
+def test_refused_card_keeps_replacement_folder(order, monkeypatch):
+    folder = Path("card")
+    write(dict(order, price=""))
+    read = Path.read_bytes
+
+    def replace(path):
+        if path == Path("order.json"):
+            folder.rename("moved")
+            folder.mkdir()
+        return read(path)
+
+    monkeypatch.setattr(Path, "read_bytes", replace)
+    assert main(["card", "order.json", "-o", str(folder)]) == 2
+    assert Path("moved").is_dir() and folder.is_dir()

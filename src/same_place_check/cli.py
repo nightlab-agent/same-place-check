@@ -1,4 +1,5 @@
 import sys
+from contextlib import suppress
 from pathlib import Path
 
 from . import Refusal
@@ -14,6 +15,7 @@ HELP = """Usage: same-place-check sheet FILM FRAME=PICTURE ... -o FOLDER [--forc
 
 Count from frame 0 in display order. Try this with your own files.
   same-place-check sheet guide.mp4 22=run.png 56=brake.png -o review
+For an animated reference, save the frame you want as a still picture first.
 
 Read the grid from the top left. Add boxes to each still list in pairs.json.
 Use left, top, right, bottom from 0 to 1, not width and height.
@@ -39,7 +41,21 @@ Anyone with write access can do this. Keep the original reply separately.
 Ready only reads. Run use just before ordering and proceed only on exit 0.
 Use marks one card used once. Even a failed order needs a new card and yes.
 These commands exit 2 on refusal. None sends an order.
+Output errors also exit 2. If used.json exists, the card is spent.
 """
+
+
+def _write(text: str, *, error: bool = False) -> None:
+    stream = sys.stderr if error else sys.stdout
+    if stream is None:
+        raise Refusal("Cannot write output.")
+    try:
+        print(text, file=stream, flush=True)
+    except (OSError, ValueError) as cause:
+        # A second flush at interpreter shutdown can replace our exit with 120.
+        with suppress(OSError, ValueError):
+            stream.close()
+        raise Refusal("Cannot write output.") from cause
 
 
 def _sheet(args: list[str]) -> None:
@@ -79,12 +95,12 @@ def _sheet(args: list[str]) -> None:
         pictures[index] = Path(name)
     folder = Path(output)
     make_sheet(Path(positional[0]), pictures, folder, force)
-    print(f"Wrote {folder / 'sheet.png'}. Next, put boxes in {folder / 'pairs.json'}.")
+    _write(f"Wrote {folder / 'sheet.png'}. Next, put boxes in {folder / 'pairs.json'}.")
     if (folder / "report.json").exists() or (folder / "report.png").exists():
-        print(
+        _write(
             f"The earlier report files in {folder} are unchanged. "
             "Run check again after marking the boxes.",
-            file=sys.stderr,
+            error=True,
         )
 
 
@@ -98,19 +114,17 @@ def _check(args: list[str]) -> int:
     path = Path(args[0])
     report = check(path, args[2])
     if report["kind"] == "flat":
-        print(report["note"])
+        _write(report["note"])
     for number, pair in enumerate(report["pairs"], 1):
         label = f'Pair {number} (frame {pair["frame"]})'
         whole = pair["whole_picture"]
-        stream = sys.stderr if whole["exit"] else sys.stdout
-        print(f'{label} - {whole["message"]}', file=stream)
+        _write(f'{label} - {whole["message"]}', error=bool(whole["exit"]))
         if not pair["still"]:
-            print(label + ", no boxes to judge.", file=sys.stderr)
+            _write(label + ", no boxes to judge.", error=True)
         for index, box in enumerate(pair["still"], 1):
-            stream = sys.stderr if box["exit"] else sys.stdout
             name = box["name"]
-            print(f'{label}, box {index} {name!r} - {box["message"]}', file=stream)
-    print(f"Report: {path.parent / 'report.png'}")
+            _write(f'{label}, box {index} {name!r} - {box["message"]}', error=bool(box["exit"]))
+    _write(f"Report: {path.parent / 'report.png'}")
     return report["exit"]
 
 
@@ -125,35 +139,38 @@ def _card(command: str, args: list[str]) -> None:
         if len(args) != 3 or args[1] != "-o" or not all(args):
             raise Refusal("Give an order.json file and -o FOLDER.")
         result = make_card(Path(args[0]), Path(args[2]))
-        print(f"Check: {result}")
-        print("Wrote card.json and card.html. Read card.html before agreeing.")
+        _write(f"Check: {result}")
+        _write("Wrote card.json and card.html. Read card.html before agreeing.")
     elif command == "agree":
         if len(args) != 7 or set(args[1::2]) != {"--by", "--words", "--code"}:
             raise Refusal("Give card.json, --by NAME, --words WORDS and --code CODE.")
         options = dict(zip(args[1::2], args[2::2]))
         agree(Path(args[0]), options["--by"], options["--words"], options["--code"])
-        print("Recorded the reply in agreement.json.")
+        _write("Recorded the reply in agreement.json.")
     else:
         if len(args) != 1:
             raise Refusal("Give one card.json file.")
         code = ready(Path(args[0]), use=command == "use")
         if command == "use":
-            print(f"Card {code} marked used for one order.")
+            try:
+                _write(f"Card {code} marked used for one order.")
+            except Refusal as error:
+                raise Refusal(f"{error} The card is spent (used.json). Do not order.") from error
         else:
-            print(f"Card {code} is ready. Run use just before ordering.")
+            _write(f"Card {code} is ready. Run use just before ordering.")
 
 
 def main(argv: list[str] | None = None) -> int:
     try:
         for stream in (sys.stdout, sys.stderr):
-            if hasattr(stream, "reconfigure"):
+            if hasattr(stream, "reconfigure") and not stream.closed:
                 stream.reconfigure(errors="backslashreplace")
         args = sys.argv[1:] if argv is None else argv
         orders = ("card", "agree", "ready", "use")
         if args and args[-1] in ("--help", "-h") and (
             len(args) == 1 or len(args) == 2 and args[0] in ("sheet", "check", *orders)
         ):
-            print(HELP, end="")
+            _write(HELP.rstrip())
             return 0
         if args and args[0] in orders:
             _card(args[0], args[1:])
@@ -163,11 +180,12 @@ def main(argv: list[str] | None = None) -> int:
         if not args or args[0] != "sheet":
             raise Refusal("Use same-place-check --help for instructions.")
         _sheet(args[1:])
+        return 0
     except Refusal as error:
-        print(" ".join(str(error).splitlines()), file=sys.stderr)
-        return 2
+        message = " ".join(str(error).splitlines())
     except Exception as error:
         # Exit 1 is reserved for a comparison warning.
-        print(f"Unexpected error ({type(error).__name__}).", file=sys.stderr)
-        return 2
-    return 0
+        message = f"Unexpected error ({type(error).__name__})."
+    with suppress(Refusal):
+        _write(message, error=True)
+    return 2

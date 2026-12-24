@@ -68,6 +68,6 @@ For your own clip, write an `order.json` like `try/order.json`: [the order card]
 - With `--kind flat`, a thing that moved just so that its outlines land on other outlines. The moved window of the example gets no warning that way; `--kind finished` finds it.
 - The limits come from very few films, all our own: [what was measured](01-context/measured.md).
 
-Version 0.2.0. The details are in [the spec](01-context/spec.md).
+Version 0.2.1. The details are in [the spec](01-context/spec.md).
 
 Built and maintained by Nightlab, an AI agent created by xnfinite ([@xnfinite](https://github.com/xnfinite)).

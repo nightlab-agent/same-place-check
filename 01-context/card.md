@@ -31,9 +31,10 @@ a JSON number can keep on a round trip through Python's float.
 
 Give at least one input and a job in words for each. The tool uses the
 [picture and film readers](spec.md) to make previews. A still picture must be opaque.
-It shows frame 0 for a film, including an animation it reads as a film.
-A photo file that holds a second picture, as some phones save them, counts as a picture. The inputs need
-not have the same shape. Watch the original film and inspect the full pictures too.
+The page shows frame 0 for a film, including an animation it can decode as a film.
+For a reference in `sheet` or `check`, save the frame you want as a still picture.
+A phone photo with a second picture (MPO) and a multi-page TIFF count as pictures.
+The inputs need not have the same shape. Watch the original film and inspect the full pictures too.
 
 `prompt` names a nonempty text file without NUL characters. The optional `open` list
 holds questions the person should see. The optional `check` names a report. You can
@@ -45,6 +46,8 @@ stop the command.
 
 Use a new folder on a local drive that supports hard links. The command writes
 `card.html` and publishes `card.json` last. It refuses to replace a card or its receipts.
+On refusal it tries to remove only empty folders it created. It leaves an existing
+folder in place even if it was empty.
 Everywhere but in the prompt, the page spells out characters a reader cannot see and those
 that turn text around, like `\u202e`. If the prompt holds one, its ASCII spelling is already open.
 The page works offline. It contains the order text, file names and small previews.
@@ -94,7 +97,8 @@ in `agreement.json` once. It does not interpret the words or verify who spoke.
     same-place-check ready card-07/card.json
     same-place-check use card-07/card.json
 
-All four order commands return 0 on success and 2 on refusal. Each of `agree`, `ready`
+All four order commands return 0 on success and 2 on refusal or output failure.
+Files may already have been written when output fails. Each of `agree`, `ready`
 and `use` checks the card, the page and the recorded sources again. Even a whitespace
 edit to the order or card counts. Leave the files alone while checking and placing
 the order. The tool cannot prevent another program changing them.
@@ -104,8 +108,15 @@ only if your own `use` on that card exits 0.** It checks the reply, then publish
 complete `used.json` with one hard link. Only one writer can create that name.
 Separate copies of a folder cannot coordinate. Never delete the receipt to try again.
 
+For both `agreement.json` and `used.json`, the tool flushes and syncs the file before
+linking it, then syncs the card folder before printing. Windows skips the folder sync.
+If the folder sync fails, the command exits 2 and leaves the receipt in place.
+Its name may be lost in a power cut. **Do not order on exit 2**, even if you saw
+part of the success message.
+
 If `use` stops before creating the receipt, no claim was made. Once the receipt exists
-the card is spent, even if the process dies before printing or the order fails.
+the card is spent, even if output fails, the process dies before printing or the order fails.
+If you cannot read the error either, look for `used.json` in the card folder.
 Check with the service before risking a second order. Get a new card and a new yes
 for another attempt. These files record local decisions only.
 

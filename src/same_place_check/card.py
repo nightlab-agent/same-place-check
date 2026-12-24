@@ -1,7 +1,9 @@
 """Read a clip order and publish its page and file list together."""
 
 import json
+import os
 import secrets
+from contextlib import contextmanager, suppress
 from dataclasses import asdict
 from decimal import Decimal, InvalidOperation
 from pathlib import Path
@@ -13,7 +15,7 @@ from . import Refusal
 from .agreement import record_bytes, unused, verify_sources
 from .card_page import render, thumbnail
 from .film import extract
-from .grid import read_picture
+from .grid import is_animation, read_picture
 from .sheet import checksum, publish, source_file, writing
 
 
@@ -96,11 +98,7 @@ def _preview(path: Path, stage: Path) -> tuple[dict, str]:
         # must not get a second chance through the video decoder.
         try:
             with Image.open(path) as source:
-                # A phone's .jpg can hold a second picture (MPO). That, or a
-                # second page (TIFF), does not make it a film.
-                picture = source.format in ("MPO", "TIFF") or not getattr(
-                    source, "is_animated", False
-                )
+                picture = not is_animation(source)
         except UnidentifiedImageError:
             picture = False
         if picture:
@@ -243,12 +241,39 @@ def _prepare(path: Path, folder: Path, stage: Path) -> dict:
     return card
 
 
+@contextmanager
+def _card_folder(folder: Path):
+    missing = [folder]
+    for parent in folder.parents:
+        if parent.is_dir():
+            break
+        missing.append(parent)
+
+    created = []
+    try:
+        for directory in reversed(missing):
+            try:
+                directory.mkdir()
+            except FileExistsError:
+                if not directory.is_dir():
+                    raise
+            else:
+                created.append((directory, directory.lstat()))
+        unused(folder, new_card=True)
+        yield
+    except (OSError, Refusal):
+        # Keep replacements and anything another writer has added.
+        for directory, original in reversed(created):
+            with suppress(OSError):
+                if os.path.samestat(original, directory.lstat()):
+                    directory.rmdir()
+        raise
+
+
 def make_card(path: Path, folder: Path) -> str:
     """Return what the page says about the check."""
     try:
-        folder.mkdir(parents=True, exist_ok=True)
-        unused(folder, new_card=True)
-        with TemporaryDirectory(dir=folder, prefix=".card-") as temp:
+        with _card_folder(folder), TemporaryDirectory(dir=folder, prefix=".card-") as temp:
             stage = Path(temp)
             card = _prepare(path, folder, stage)
             verify_sources(folder, card)

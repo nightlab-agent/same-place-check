@@ -245,3 +245,30 @@ def test_sheet_next_step_and_force_warning(inputs, capsys):
     assert f"put boxes in {Path('out/pairs.json')}" in output
     assert main(["sheet", "guide.mp4", "1=run.png", "-o", "out"]) == 2
     assert "--force deletes" in capsys.readouterr().err
+
+
+@pytest.mark.parametrize("kind", ["GIF", "WEBP", "PNG"])
+def test_animated_reference(inputs, kind, capsys):
+    picture = Path("run.png")
+    first = Image.new("RGB", (192, 96), "red")
+    last = Image.new("RGB", first.size, "blue")
+    first.save(picture, format=kind)
+    assert main(["sheet", "guide.mp4", "0=run.png", "-o", "review"]) == 0
+    first.save(picture, format=kind, save_all=True, append_images=[last], duration=100)
+    error = refuse(capsys, "guide.mp4", "0=run.png", "--force")
+    assert picture.name in error and "animated" in error.lower()
+
+
+def test_check_refuses_old_animated_reference(inputs, capsys):
+    assert main(["sheet", "guide.mp4", "0=run.png", "-o", "review"]) == 0
+    picture = Path("run.png")
+    first = Image.new("RGB", (192, 96), "white")
+    first.save(picture, save_all=True, append_images=[Image.new("RGB", first.size)])
+    pairs = Path("review/pairs.json")
+    data = json.loads(pairs.read_bytes())
+    data["pairs"][0]["picture"]["sha256"] = hashlib.sha256(picture.read_bytes()).hexdigest()
+    pairs.write_text(json.dumps(data), encoding="utf-8")
+    assert main(["check", str(pairs), "--kind", "flat"]) == 2
+    assert "animated" in capsys.readouterr().err.lower()
+    assert not Path("review/report.json").exists()
+    assert not Path("review/report.png").exists()

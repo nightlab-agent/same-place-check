@@ -1,3 +1,4 @@
+import io
 import json
 import os
 import subprocess
@@ -205,3 +206,142 @@ def test_words_that_are_not_text(card, capsys):
     assert "not valid text" in capsys.readouterr().err
     assert not YES.exists()
     assert main(card) == 0
+
+
+@pytest.mark.parametrize("receipt", [YES, USED])
+@pytest.mark.parametrize("failure", [None, "file", "link", "folder", "print"])
+def test_receipt_order(card, receipt, failure, monkeypatch, capsys):
+    if failure == "folder" and os.name == "nt":
+        pytest.skip("Windows skips the folder sync")
+    command = card
+    if receipt == USED:
+        assert main(card) == 0
+        command = USE
+    capsys.readouterr()
+    steps = []
+    fsync, link = os.fsync, os.link
+    synced = None
+    pending = None
+
+    def step(name):
+        steps.append(name)
+        if name == failure:
+            raise OSError("write failed")
+
+    def sync(fd):
+        nonlocal synced
+        info = os.fstat(fd)
+        if os.path.samestat(info, receipt.parent.stat()):
+            step("folder")
+        else:
+            synced = info
+            step("file")
+        fsync(fd)
+
+    def publish(source, target):
+        nonlocal pending
+        pending = source.stat()
+        step("link")
+        link(source, target)
+
+    class Output(io.StringIO):
+        def write(self, text):
+            if text.strip():
+                step("print")
+            return super().write(text)
+
+    out = Output()
+    with monkeypatch.context() as patch:
+        patch.setattr(os, "fsync", sync)
+        patch.setattr(os, "link", publish)
+        patch.setattr(sys, "stdout", out)
+        result = main(command)
+
+    expected = ["file", "link", "folder", "print"]
+    if os.name == "nt":
+        expected.remove("folder")
+    if failure:
+        expected = expected[:expected.index(failure) + 1]
+    assert steps == expected
+    if "link" in steps:
+        assert os.path.samestat(synced, pending)
+        # A sync before flushing Python's buffer would cover an empty file.
+        assert synced.st_size == pending.st_size > 0
+    assert result == (2 if failure else 0)
+    error = capsys.readouterr().err
+    if failure:
+        assert error and (out.closed or not out.getvalue())
+    else:
+        assert out.getvalue() and not error
+    if failure in ("file", "link"):
+        assert not receipt.exists()
+        assert main(command) == 0
+    else:
+        if failure == "folder":
+            assert receipt.name in error and "folder" in error.lower()
+        if failure and receipt == USED:
+            assert "spent" in error.lower()
+        original = receipt.read_bytes()
+        assert json.loads(original)["code"] == card[-1]
+        assert main(command) == 2
+        assert receipt.read_bytes() == original
+
+
+@pytest.mark.parametrize("setup", [
+    "reader, writer = os.pipe()\nos.close(reader)\nos.dup2(writer, 1)\nos.close(writer)",
+    "os.close(1)",
+    "sys.stdout = None",
+    "sys.stdout.close()",
+    pytest.param(
+        "sys.stdout = open('/dev/full', 'w', encoding='utf-8')",
+        marks=pytest.mark.skipif(sys.platform != "linux", reason="Uses Linux /dev/full"),
+    ),
+    pytest.param(
+        "os.dup2(os.open('/dev/full', os.O_WRONLY), 1)",
+        marks=pytest.mark.skipif(sys.platform != "linux", reason="Uses Linux /dev/full"),
+    ),
+], ids=["pipe", "closed", "missing", "closed-stream", "redirected", "full"])
+def test_use_output_failure(card, setup):
+    assert main(card) == 0
+    child = process(setup)
+    out, err = child.communicate(timeout=30)
+    assert child.returncode == 2, err
+    assert not out and b"spent" in err.lower()
+    assert b"Traceback" not in err and b"ignored" not in err
+    assert USED.is_file()
+    assert main(USE) == 2
+
+
+def test_help_output_failure():
+    child = subprocess.run([
+        sys.executable, "-c",
+        "import os; from same_place_check.cli import main; os.close(1); raise SystemExit(main())",
+        "--help",
+    ], capture_output=True, timeout=30)
+    assert child.returncode == 2
+    assert b"output" in child.stderr.lower()
+
+
+def test_refusal_output_failure():
+    child = process("os.close(2)")
+    out, err = child.communicate(timeout=30)
+    assert child.returncode == 2
+    assert not out and not err
+
+
+def test_cleanup_after_use(card, monkeypatch, capsys):
+    assert main(card) == 0
+    capsys.readouterr()
+    rmdir = os.rmdir
+
+    def fail(path, *args, **kwargs):
+        if Path(path).name.startswith(".card-"):
+            raise OSError("cannot remove temporary folder")
+        rmdir(path, *args, **kwargs)
+
+    with monkeypatch.context() as patch:
+        patch.setattr(os, "rmdir", fail)
+        assert main(USE) == 2
+    output = capsys.readouterr()
+    assert not output.out and "spent" in output.err and "temporary" in output.err
+    assert USED.exists() and main(USE) == 2

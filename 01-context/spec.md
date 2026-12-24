@@ -27,11 +27,14 @@ the original film or picture files. Check names before sharing.
 
 Success exits 0 and names the sheet and the file to mark. If earlier reports are present,
 the command leaves them in place and warns that they have not been updated, even with `--force`.
-A refusal exits 2 with one line naming the file or number and leaves the review unchanged.
+An input refusal exits 2 with one line naming the file or number and leaves the review unchanged.
 It refuses the following inputs.
 
 - a film or picture that is missing or cannot be read;
 - a source path that cannot be saved as UTF-8;
+- an animated reference picture, including animated GIF, WebP and PNG (APNG).
+  Save the frame you want as a still picture. A phone photo with a second picture
+  (MPO) and a multi-page TIFF count as pictures.
 - a picture with transparent or partly transparent pixels. Save it on the background
   you want to compare. A fully opaque picture with an alpha channel is fine;
 - a 16-bit grey picture. Convert it to 8-bit grey or RGB first;
@@ -106,7 +109,9 @@ frame PNGs. Before publishing, it checks the sources and the marked file again.
   Read the individual results even on exit 1.
 
 Both commands escape characters the console cannot show. An unexpected exception during
-the command gives one error line and exit 2, even if the files have already been written.
+the command gives one error line and exit 2. If the command cannot write its output,
+it also exits 2. The files may already have been written. In that case the exit in
+`report.json` still describes the comparison.
 
 The terminal and both reports give a separate whole picture result for each pair. If too
 few boxes gave no warning or their centres are too close together, the result says the

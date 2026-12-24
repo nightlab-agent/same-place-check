@@ -266,3 +266,15 @@ def test_picture_name_with_any_space(space):
     data["pairs"][0]["picture"]["path"] = f"../{name}"
     PAIRS.write_text(json.dumps(data), encoding="utf-8")
     check(0)
+
+
+def test_failed_output_keeps_comparison_warning_in_report():
+    review(scene(), scene(False))
+    result = subprocess.run([
+        sys.executable, "-c",
+        "import os; from same_place_check.cli import main; os.close(1); raise SystemExit(main())",
+        "check", str(PAIRS), "--kind", "finished",
+    ], capture_output=True, timeout=30)
+    assert result.returncode == 2
+    assert b"output" in result.stderr.lower()
+    assert json.loads(REPORT.read_bytes())["exit"] == 1

@@ -23,10 +23,10 @@ def make(**changes):
     return json.loads(Path("card/card.json").read_bytes()), page
 
 
-@pytest.mark.parametrize("kind", ["JPEG", "MPO"])
+@pytest.mark.parametrize("kind", ["JPEG", "MPO", "TIFF"])
 def test_failed_check_is_shown(kind):
     review(scene(), scene(False), [YARD])
-    second = {"save_all": True, "append_images": [scene()]} if kind == "MPO" else {}
+    second = {"save_all": True, "append_images": [scene()]} if kind != "JPEG" else {}
     scene(False).save("ref.jpg", format=kind, **second)
     assert main(["sheet", "film.mkv", "0=ref.jpg", "-o", "review", "--force"]) == 0
     data = json.loads(PAIRS.read_bytes())
@@ -36,6 +36,13 @@ def test_failed_check_is_shown(kind):
     card, page = make(check=str(REPORT))
     assert card["check"]["exit"] == 1
     assert '<section class="warn">' in page
+
+
+def test_animation_preview_counts_as_film():
+    scene().save("run.gif", save_all=True, append_images=[scene(False)], duration=100)
+    card, page = make(inputs=[{"file": "run.gif", "job": "movement"}])
+    assert card["inputs"][0]["kind"] == "film"
+    assert "frame 0 of 2 frames" in page
 
 
 def test_named_check_without_a_pair_warns():

@@ -27,9 +27,16 @@ def heading_font():
     return ImageFont.load_default(size=21)
 
 
+def is_animation(source: Image.Image) -> bool:
+    # Pillow also flags a phone photo with a second picture or a multi-page TIFF.
+    return source.format not in ("MPO", "TIFF") and getattr(source, "is_animated", False)
+
+
 def read_picture(path: Path) -> Image.Image:
     try:
         with Image.open(path) as source:
+            if is_animation(source):
+                raise Refusal(f"{path} is animated. Save the frame you want as a still picture.")
             # Mode I covers grey PGM, signed TIFF and older Pillow's grey PNGs.
             if source.mode.startswith("I;16") or (
                 source.mode == "I" and (

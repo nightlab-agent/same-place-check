@@ -2,6 +2,7 @@
 
 import hashlib
 import json
+import os
 from datetime import datetime, timezone
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -83,18 +84,43 @@ def unused(folder: Path, *, new_card: bool = False) -> None:
         _require_absent(folder / "card.html")
 
 
+def _sync_folder(folder: Path) -> None:
+    if os.name == "nt":
+        # Windows cannot open a directory this way. Only the file is synced.
+        return
+    fd = os.open(folder, os.O_RDONLY | os.O_DIRECTORY)
+    try:
+        os.fsync(fd)
+    finally:
+        os.close(fd)
+
+
 def _save(path: Path, data: dict) -> None:
+    unfinished = None
     try:
         with TemporaryDirectory(dir=path.parent, prefix=".card-") as temp:
             pending = Path(temp) / "pending"
-            pending.write_bytes(record_bytes({
-                **data, "time": datetime.now(timezone.utc).isoformat(),
-            }))
+            with pending.open("wb") as file:
+                file.write(record_bytes({
+                    **data, "time": datetime.now(timezone.utc).isoformat(),
+                }))
+                file.flush()
+                os.fsync(file.fileno())
             # Only this link decides which caller wins. Never undo a claim,
             # even if cleanup or printing the result fails afterwards.
             link_new(pending, path)
+            unfinished = "sync the folder to disk"
+            _sync_folder(path.parent)
+            unfinished = "remove the temporary folder"
     except (OSError, Refusal) as error:
-        raise Refusal(f"Cannot create {path.name}. Check for another writer.") from error
+        if unfinished:
+            message = f"Created {path.name} but could not {unfinished}."
+            if path.name == "used.json":
+                message += " The card is spent. Do not order."
+            raise Refusal(message) from error
+        raise Refusal(
+            f"Cannot create {path.name}. Check the drive and look for another writer."
+        ) from error
 
 
 def agree(path: Path, by: str, words: str, code: str) -> None:
